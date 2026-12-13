@@ -2873,4 +2873,25 @@
     <string name="raw_diag_ecg_probe_running">Auf diesem Strap läuft möglicherweise noch eine Aufzeichnung. Das Ergebnis steht im Strap-Log.</string>
     <string name="today_customize_live_session_availability">Erscheint heute, wenn Live Sessions in den Einstellungen aktiviert sind oder eine Session aktiv ist.</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">Today nach Ihren Wünschen, Herzfrequenz für jede App und Italienisch</string>
+    <!-- noopCPAP fork: CPAP import + Sleep card -->
+    <string name="cpap_section_title">CPAP-Therapie</string>
+    <string name="cpap_overline">CPAP</string>
+    <string name="cpap_usage">Nutzung</string>
+    <string name="cpap_central">Zentral</string>
+    <string name="cpap_obstructive">Obstruktiv</string>
+    <string name="cpap_hypopneas">Hypopnoen</string>
+    <string name="cpap_leak95">Leck P95</string>
+    <string name="cpap_pressure">Druck</string>
+    <string name="cpap_per_hour">%1$s /h</string>
+    <string name="cpap_no_night">Keine CPAP-Daten für diese Nacht.</string>
+    <string name="cpap_leak_warning">Leck über 24 L/min: Maskensitz und Polster prüfen.</string>
+    <string name="cpap_ahi_high">AHI von 5 oder mehr: bei längerem Anhalten mit dem Schlaflabor besprechen.</string>
+    <string name="cpap_source_title">CPAP (OSCAR / ResMed)</string>
+    <string name="cpap_source_subtitle">Nächtliche CPAP-Ergebnisse importieren: eine OSCAR-Summary-CSV oder die ResMed-STR.edf von der SD-Karte (mit Leckwerten). Bleibt nur auf diesem Gerät.</string>
+    <string name="cpap_import_button">OSCAR-CSV oder STR.edf importieren</string>
+    <string name="cpap_nights_imported">%1$d Nächte importiert</string>
+    <string name="cpap_nothing_imported">Nichts importiert</string>
+    <string name="cpap_imported">Importiert</string>
+    <string name="cpap_counting">Wird gezählt…</string>
+    <string name="cpap_source_formats">OSCAR-Summary-CSV · ResMed STR.edf</string>
 </resources>

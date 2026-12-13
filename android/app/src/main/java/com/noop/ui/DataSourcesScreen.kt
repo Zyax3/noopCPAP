@@ -74,6 +74,8 @@ import com.noop.ingest.ActivityFileImporter
 import com.noop.ingest.LiftingImporter
 import com.noop.ingest.NutritionCsvImporter
 import com.noop.ingest.XiaomiBandImporter
+import com.noop.ingest.CpapImporter
+import com.noop.ingest.CpapParsers
 import com.noop.ingest.WhoopCsvImporter
 import com.noop.ingest.WearableExportImporter
 import kotlinx.coroutines.Dispatchers
@@ -160,6 +162,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
     // Imported workout files (GPX / TCX / FIT) write workouts under their own source ("activity-file").
     var activityFiles by remember { mutableStateOf<Int?>(null) }
     var xiaomiDays by remember { mutableStateOf<Int?>(null) }
+    // noopCPAP fork: imported CPAP nights (metricSeries "noop-cpap", one usage row per night).
+    var cpapNights by remember { mutableStateOf<Int?>(null) }
     // Imported Oura / Fitbit / Garmin exports write daily metrics under their own per-brand source.
     var wearableDays by remember { mutableStateOf<Int?>(null) }
 
@@ -187,6 +191,7 @@ fun DataSourcesScreen(vm: AppViewModel) {
         liftingWorkouts = vm.repo.workoutsCount(LiftingImporter.SOURCE_ID, 0L, nowS)
         activityFiles = vm.repo.workoutsCount(ActivityFileImporter.SOURCE_ID, 0L, nowS)
         xiaomiDays = vm.repo.metricSeriesKeyCount(XiaomiBandImporter.DEFAULT_DEVICE_ID, "steps")
+        cpapNights = vm.repo.metricSeriesKeyCount(CpapParsers.SOURCE_ID, CpapParsers.KEY_USAGE_H)
         wearableDays = WearableExportImporter.Brand.values().sumOf {
             vm.repo.metricSeriesKeyCount(it.sourceId, "rhr") +
                 vm.repo.metricSeriesKeyCount(it.sourceId, "sleep_total_min")
@@ -243,6 +248,11 @@ fun DataSourcesScreen(vm: AppViewModel) {
     val xiaomiImportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) runImport { XiaomiBandImporter.importExport(context, uri, vm.repo) } }
+
+    // noopCPAP fork: OSCAR Summary CSV or ResMed STR.edf (format auto-detected from the content).
+    val cpapImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) runImport { CpapImporter.importFile(context, uri, vm.repo) } }
 
     val nutritionImportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -673,6 +683,33 @@ fun DataSourcesScreen(vm: AppViewModel) {
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
             ) { nutritionImportLauncher.launch(arrayOf("*/*")) }
+        }
+        }
+
+        // --- noopCPAP fork: CPAP therapy (OSCAR Summary CSV / ResMed STR.edf) ---
+        item {
+        SourceCard(
+            title = uiString(R.string.cpap_source_title),
+            icon = Icons.Filled.FileUpload,
+            tint = Palette.restColor,
+            subtitle = uiString(R.string.cpap_source_subtitle),
+        ) {
+            val hasCpap = (cpapNights ?: 0) > 0
+            StatePill(
+                title = if (hasCpap) uiString(R.string.cpap_imported) else uiString(R.string.cpap_nothing_imported),
+                tone = if (hasCpap) StrandTone.Accent else StrandTone.Neutral,
+                showsDot = true,
+            )
+            CountLine(
+                primary = cpapNights?.let { uiString(R.string.cpap_nights_imported, it) } ?: "—",
+                secondary = if (cpapNights == null) uiString(R.string.cpap_counting) else uiString(R.string.cpap_source_formats),
+            )
+            BackupButton(
+                label = uiString(R.string.cpap_import_button),
+                icon = Icons.Filled.FileUpload,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) { cpapImportLauncher.launch(arrayOf("*/*")) }
         }
         }
 

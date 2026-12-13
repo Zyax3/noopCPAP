@@ -344,6 +344,13 @@ fun SleepScreen(
         )
     }
 
+    // noopCPAP fork: imported CPAP nights (metricSeries source "noop-cpap"), keyed by wake day. Keyed on
+    // `days` like the imported sleep series above; the Sleep screen is re-entered after an import anyway.
+    var cpapByDay by remember { mutableStateOf<Map<String, Map<String, Double>>>(emptyMap()) }
+    LaunchedEffect(days) {
+        cpapByDay = runCatching { loadCpapByDay(vm.repo) }.getOrDefault(emptyMap())
+    }
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -996,6 +1003,16 @@ fun SleepScreen(
                         Column {
                             Spacer(Modifier.height(Metrics.selectorTopUp))
                             SleepConsistencyCard(sleeps, habitualMidsleep, tilesModel.consistency.latest)
+                        }
+                    }
+                }
+                // noopCPAP fork: the selected night's imported CPAP results. Hidden until a CPAP file was imported.
+                SleepSection.CPAP -> if (cpapByDay.isNotEmpty()) item(key = k) {
+                    SleepReorderableSection(k, sleepListState, sleepSectionDrag, persistSleepOrder) {
+                        Column {
+                            Spacer(Modifier.height(Metrics.selectorTopUp))
+                            val cpapDay = night?.dayKey ?: days.lastOrNull()?.day
+                            CpapNightCard(cpapDay?.let { cpapByDay[it] })
                         }
                     }
                 }
