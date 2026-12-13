@@ -138,6 +138,7 @@
     <uses-permission android:name="android.permission.health.READ_HYDRATION" />
     <!-- noopCPAP fork: CGM readings (FreeStyle Libre via Juggluco) written to Health Connect. -->
     <uses-permission android:name="android.permission.health.READ_BLOOD_GLUCOSE" />
+    <uses-permission android:name="android.permission.health.READ_BLOOD_PRESSURE" />
 
     <!-- Resolve the Health Connect provider on Android 14+ (platform) and earlier (app). -->
     <queries>

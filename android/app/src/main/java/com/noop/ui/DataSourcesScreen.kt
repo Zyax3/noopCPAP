@@ -79,6 +79,10 @@ import com.noop.ingest.CpapParsers
 import com.noop.ingest.CgmImporter
 import com.noop.analytics.CgmStats
 import com.noop.data.CgmStore
+import com.noop.ingest.BloodPressureImporter
+import com.noop.ingest.OximetryImporter
+import com.noop.analytics.OximetryStats
+import com.noop.data.OximetryStore
 import com.noop.ingest.WhoopCsvImporter
 import com.noop.ingest.WearableExportImporter
 import kotlinx.coroutines.Dispatchers
@@ -170,6 +174,11 @@ fun DataSourcesScreen(vm: AppViewModel) {
     // noopCPAP fork: CGM readings (own SQLite store) and summarised days (metricSeries "noop-cgm").
     var cgmReadings by remember { mutableStateOf<Int?>(null) }
     var cgmDays by remember { mutableStateOf<Int?>(null) }
+    // noopCPAP fork: blood-pressure readings from Health Connect (Lab Book rows), oximetry nights, coach export.
+    var bpReadings by remember { mutableStateOf<Int?>(null) }
+    var oxyNights by remember { mutableStateOf<Int?>(null) }
+    var coachFolder by remember { mutableStateOf(CoachExportPrefs.treeUri(context)) }
+    var coachLast by remember { mutableStateOf(CoachExport.describeLast(context)) }
     // Imported Oura / Fitbit / Garmin exports write daily metrics under their own per-brand source.
     var wearableDays by remember { mutableStateOf<Int?>(null) }
 
@@ -200,6 +209,11 @@ fun DataSourcesScreen(vm: AppViewModel) {
         cpapNights = vm.repo.metricSeriesKeyCount(CpapParsers.SOURCE_ID, CpapParsers.KEY_USAGE_H)
         cgmReadings = withContext(Dispatchers.IO) { runCatching { CgmStore.get(context).count() }.getOrNull() }
         cgmDays = vm.repo.metricSeriesKeyCount(CgmStats.SOURCE_ID, CgmStats.KEY_MEAN)
+        bpReadings = runCatching {
+            vm.repo.labMarkersByKey("my-whoop", com.noop.analytics.LabBookProjection.BP_SYSTOLIC_KEY).size
+        }.getOrNull()
+        oxyNights = vm.repo.metricSeriesKeyCount(OximetryStats.SOURCE_ID, OximetryStats.KEY_MEAN)
+        coachLast = CoachExport.describeLast(context)
         wearableDays = WearableExportImporter.Brand.values().sumOf {
             vm.repo.metricSeriesKeyCount(it.sourceId, "rhr") +
                 vm.repo.metricSeriesKeyCount(it.sourceId, "sleep_total_min")
@@ -285,6 +299,59 @@ fun DataSourcesScreen(vm: AppViewModel) {
             } else {
                 cgmHcPermissionLauncher.launch(CgmImporter.HC_PERMISSIONS)
             }
+        }
+    }
+
+    // noopCPAP fork: OMRON connect → Health Connect blood pressure.
+    val bpHcPermissionLauncher = rememberLauncherForActivityResult(
+        PermissionController.createRequestPermissionResultContract(),
+    ) { granted ->
+        if (granted.containsAll(BloodPressureImporter.HC_PERMISSIONS)) {
+            runImport { BloodPressureImporter.syncHealthConnect(context, vm.repo) }
+        } else {
+            Toast.makeText(context, "Health Connect blood-pressure access not granted.", Toast.LENGTH_LONG).show()
+        }
+    }
+    fun startBpSync() {
+        scope.launch {
+            val granted = runCatching {
+                HealthConnectImporter.client(context).permissionController.getGrantedPermissions()
+            }.getOrDefault(emptySet())
+            if (granted.containsAll(BloodPressureImporter.HC_PERMISSIONS)) {
+                runImport { BloodPressureImporter.syncHealthConnect(context, vm.repo) }
+            } else {
+                bpHcPermissionLauncher.launch(BloodPressureImporter.HC_PERMISSIONS)
+            }
+        }
+    }
+
+    // noopCPAP fork: Checkme O2 Max session files / oximeter CSVs (several at once).
+    val oximetryImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> if (uris.isNotEmpty()) runImport { OximetryImporter.importFiles(context, uris, vm.repo) } }
+
+    // noopCPAP fork: folder for the coach export (shared to the computer by Syncthing).
+    val coachFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+        CoachExportPrefs.setTreeUri(context, uri)
+        coachFolder = uri
+        runCatching { CoachExport.reschedule(context) }
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { CoachExport.exportNow(context) }
+            coachLast = CoachExport.describeLast(context)
+            Toast.makeText(
+                context,
+                if (ok) context.getString(R.string.coach_export_done) else context.getString(R.string.coach_export_failed),
+                Toast.LENGTH_LONG,
+            ).show()
         }
     }
 
@@ -779,6 +846,107 @@ fun DataSourcesScreen(vm: AppViewModel) {
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
             ) { cgmImportLauncher.launch(arrayOf("*/*")) }
+        }
+        }
+
+        // --- noopCPAP fork: blood pressure (OMRON connect via Health Connect) ---
+        if (healthConnectAvailable) item {
+        SourceCard(
+            title = uiString(R.string.bp_source_title),
+            icon = Icons.Filled.MonitorHeart,
+            tint = Palette.metricRose,
+            subtitle = uiString(R.string.bp_source_subtitle),
+        ) {
+            val hasBp = (bpReadings ?: 0) > 0
+            StatePill(
+                title = if (hasBp) uiString(R.string.cpap_imported) else uiString(R.string.cpap_nothing_imported),
+                tone = if (hasBp) StrandTone.Accent else StrandTone.Neutral,
+                showsDot = true,
+            )
+            CountLine(
+                primary = bpReadings?.let { uiString(R.string.bp_readings, it) } ?: "—",
+                secondary = uiString(R.string.bp_where),
+            )
+            BackupButton(
+                label = uiString(R.string.bp_sync_button),
+                icon = Icons.Filled.FileDownload,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) { startBpSync() }
+        }
+        }
+
+        // --- noopCPAP fork: overnight oximetry (Checkme O2 Max) ---
+        item {
+        SourceCard(
+            title = uiString(R.string.spo2_source_title),
+            icon = Icons.Filled.FileUpload,
+            tint = Palette.metricCyan,
+            subtitle = uiString(R.string.spo2_source_subtitle),
+        ) {
+            val hasOxy = (oxyNights ?: 0) > 0
+            StatePill(
+                title = if (hasOxy) uiString(R.string.cpap_imported) else uiString(R.string.cpap_nothing_imported),
+                tone = if (hasOxy) StrandTone.Accent else StrandTone.Neutral,
+                showsDot = true,
+            )
+            CountLine(
+                primary = oxyNights?.let { uiString(R.string.spo2_nights_imported, it) } ?: "—",
+                secondary = uiString(R.string.spo2_source_formats),
+            )
+            BackupButton(
+                label = uiString(R.string.spo2_import_button),
+                icon = Icons.Filled.FileUpload,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) { oximetryImportLauncher.launch(arrayOf("*/*")) }
+        }
+        }
+
+        // --- noopCPAP fork: coach export for the computer (Syncthing folder) ---
+        item {
+        SourceCard(
+            title = uiString(R.string.coach_export_title),
+            icon = Icons.Filled.FileDownload,
+            tint = Palette.restColor,
+            subtitle = uiString(R.string.coach_export_subtitle),
+        ) {
+            val folderSet = coachFolder != null
+            StatePill(
+                title = if (folderSet) uiString(R.string.coach_export_on) else uiString(R.string.coach_export_off),
+                tone = if (folderSet) StrandTone.Accent else StrandTone.Neutral,
+                showsDot = true,
+            )
+            CountLine(
+                primary = coachLast?.let { uiString(R.string.coach_export_last, it) } ?: uiString(R.string.coach_export_never),
+                secondary = CoachExport.FILE_NAME,
+            )
+            BackupButton(
+                label = if (folderSet) uiString(R.string.coach_export_change_folder) else uiString(R.string.coach_export_pick_folder),
+                icon = Icons.Filled.FileDownload,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) { coachFolderLauncher.launch(null) }
+            if (folderSet) {
+                BackupButton(
+                    label = uiString(R.string.coach_export_now),
+                    icon = Icons.Filled.FileDownload,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    busy = true
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { CoachExport.exportNow(context) }
+                        coachLast = CoachExport.describeLast(context)
+                        busy = false
+                        Toast.makeText(
+                            context,
+                            if (ok) context.getString(R.string.coach_export_done) else context.getString(R.string.coach_export_failed),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            }
         }
         }
 

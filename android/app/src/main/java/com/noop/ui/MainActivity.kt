@@ -127,6 +127,8 @@ class MainActivity : ComponentActivity() {
         // launch-critical setup so a 100MB+ whole-DB zip can never block app startup. Cheap (two prefs
         // reads) when the feature is off, which is the default.
         runCatching { BackupSync.reschedule(applicationContext) }
+        // noopCPAP fork: keep the periodic coach export scheduled (no-op without a chosen folder).
+        runCatching { CoachExport.reschedule(applicationContext) }
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching { BackupSync.catchUpIfDue(applicationContext) }
         }
@@ -1591,6 +1593,8 @@ fun NoopRoot() {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 appViewModel.ble.onForeground()
+                // noopCPAP fork: pull Health Connect glucose/BP and refresh the coach export (throttled).
+                CoachExport.onForeground(context.applicationContext)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
