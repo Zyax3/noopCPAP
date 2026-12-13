@@ -2939,4 +2939,5 @@
     <string name="coach_export_now">Jetzt exportieren</string>
     <string name="coach_export_done">Coach-Export geschrieben.</string>
     <string name="coach_export_failed">Coach-Export konnte nicht geschrieben werden.</string>
+    <string name="coach_export_share">An Claude senden</string>
 </resources>

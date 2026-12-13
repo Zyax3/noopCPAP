@@ -123,6 +123,35 @@ object CoachExport {
         }
     }
 
+    // ── Sharing ──────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * A fresh export as a file in the app cache (`exports/`, served by the app's FileProvider), for the
+     * "Send to Claude" button: pull Health Connect first, refresh the folder copy too when one is set, and
+     * return the file to hand to Android's share sheet.
+     */
+    suspend fun writeShareFile(context: Context): java.io.File {
+        runCatching { syncHealthConnect(context) }
+        if (CoachExportPrefs.treeUri(context) != null) runCatching { exportNow(context) }
+        val json = buildJson(context).toString(1)
+        val dir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
+        dir.listFiles { f -> f.name.startsWith("noop-coach-export") }?.forEach { it.delete() }
+        val name = "noop-coach-export-" + LocalDate.now().toString() + ".json"
+        return java.io.File(dir, name).apply { writeText(json, Charsets.UTF_8) }
+    }
+
+    /** The share intent for [file]: plain text so any chat app (the Claude app included) can take it. */
+    fun shareIntent(context: Context, file: java.io.File): android.content.Intent {
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            putExtra(android.content.Intent.EXTRA_SUBJECT, file.name)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return android.content.Intent.createChooser(send, null)
+    }
+
     // ── Writing ──────────────────────────────────────────────────────────────────────────────
 
     /** Build and write the export into the chosen folder. False when no folder is set or writing failed. */

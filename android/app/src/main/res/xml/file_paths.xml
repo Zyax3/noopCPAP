@@ -3,7 +3,8 @@
      - logs/    : the strap-log export (LogExport) + 5/MG raw capture
      - reports/ : the shareable offline trends report PDF (TrendsReport, #436)
      - exports/ : GPX/FIT workout route export (RouteExportShare)
-     - recaps/  : weekly-recap PNG share (RecapShare) -->
+     - recaps/  : weekly-recap PNG share (RecapShare)
+     exports/ also carries the coach-export JSON for "Send to Claude" (CoachExport, noopCPAP fork) -->
 <paths>
     <cache-path name="logs" path="logs/" />
     <cache-path name="reports" path="reports/" />

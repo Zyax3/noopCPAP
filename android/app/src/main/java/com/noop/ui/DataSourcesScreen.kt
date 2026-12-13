@@ -927,6 +927,24 @@ fun DataSourcesScreen(vm: AppViewModel) {
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
             ) { coachFolderLauncher.launch(null) }
+            BackupButton(
+                label = uiString(R.string.coach_export_share),
+                icon = Icons.Filled.FileUpload,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                busy = true
+                scope.launch {
+                    val file = withContext(Dispatchers.IO) { runCatching { CoachExport.writeShareFile(context) }.getOrNull() }
+                    coachLast = CoachExport.describeLast(context)
+                    busy = false
+                    if (file == null) {
+                        Toast.makeText(context, context.getString(R.string.coach_export_failed), Toast.LENGTH_LONG).show()
+                    } else {
+                        runCatching { context.startActivity(CoachExport.shareIntent(context, file)) }
+                    }
+                }
+            }
             if (folderSet) {
                 BackupButton(
                     label = uiString(R.string.coach_export_now),
