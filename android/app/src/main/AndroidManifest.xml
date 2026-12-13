@@ -179,6 +179,27 @@
           lets the user swap the machined-titanium and blued-titanium icons without a reinstall. The
           activity stays exported so the enabled alias can target it. (#v3-titanium-gold)
         -->
+        <!-- noopCPAP fork: import a Strength Trainer workout shared from the Claude app (text or file). -->
+        <activity
+            android:name="com.noop.strength.WorkoutShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/strength_share_label"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/json" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/json" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name="com.noop.ui.MainActivity"
             android:exported="true"

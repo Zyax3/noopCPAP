@@ -278,6 +278,8 @@ fun WorkoutsScreen(vm: AppViewModel) {
         item {
         WorkoutStartSection(vm, onAdd = { dialog = DialogTarget(null) })
         }
+        // noopCPAP fork: Strength Trainer (workouts from Claude, set logging, rest timer, exercise how-tos).
+        item { StrengthTrainerEntryCard(vm) }
 
         if (allRows.isEmpty()) {
             item {

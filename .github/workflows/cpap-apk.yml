@@ -38,6 +38,7 @@ jobs:
           --tests 'com.noop.ingest.CpapParsersTest'
           --tests 'com.noop.ingest.CgmParsersTest'
           --tests 'com.noop.ingest.OximetryParsersTest'
+          --tests 'com.noop.analytics.BioAgeEngineTest'
           --tests 'com.noop.ui.SleepLayoutPrefsTest'
           --tests 'com.noop.ui.SleepSectionReorderTest'
           --tests 'com.noop.ui.GermanLocalizationTest'

@@ -325,6 +325,49 @@ object CoachExport {
                     .put(if (hr.isEmpty()) JSONObject.NULL else r1(hr.average())))
             }
         })
+        // Strength Trainer: equipment, saved workouts, and the last 60 days of sessions with every set.
+        root.put("strength", runCatching {
+            val store = com.noop.strength.LiftStore.of(context)
+            JSONObject().apply {
+                put("equipment", JSONArray(com.noop.strength.StrengthPrefs.equipment(context).map { it.label }))
+                put("workouts", JSONArray().apply {
+                    store.programs().forEach { p ->
+                        put(JSONObject().apply {
+                            put("name", p.name)
+                            put("lastUsed", t(p.updatedAt))
+                            put("exercises", JSONArray().apply {
+                                store.items(p.id).forEach { i ->
+                                    put(JSONObject().apply {
+                                        put("name", i.exercise)
+                                        i.targetSets?.let { put("sets", it) }
+                                        i.targetRepsLow?.let { put("repsLow", it) }
+                                        i.targetRepsHigh?.let { put("repsHigh", it) }
+                                        i.targetWeightKg?.let { put("weightKg", it) }
+                                        i.restSec?.let { put("restSec", it) }
+                                    })
+                                }
+                            })
+                        })
+                    }
+                })
+                put("sessions", JSONArray().apply {
+                    store.sessionsBetween(nowSec - 60L * 86_400, nowSec).forEach { s ->
+                        put(JSONObject().apply {
+                            put("start", t(s.startTs))
+                            s.endTs?.let { put("durationMin", (it - s.startTs) / 60) }
+                            s.programName?.let { put("workout", it) }
+                            s.sessionRpe?.let { put("rpe", it) }
+                            put("sets", JSONArray().apply {
+                                store.sets(s.id).forEach { x ->
+                                    put(JSONArray().put(x.exercise).put(x.setIndex)
+                                        .put(x.weightKg ?: JSONObject.NULL).put(x.reps ?: JSONObject.NULL))
+                                }
+                            })
+                        })
+                    }
+                })
+            }
+        }.getOrDefault(JSONObject()))
         return root
     }
 
