@@ -40,7 +40,9 @@ class BioAgeInputs(
         val fromKey = from.toString(); val toKey = end.toString()
         val window = daily.filter { it.day in fromKey..toKey }
         val tracked = trackedDays(end, days)
-        val weeks = days / 7.0
+        // Per-week rates over the days actually tracked, so a window that reaches back before the
+        // first synced day is not diluted by weeks with no data at all.
+        val weeks = tracked.coerceAtLeast(1) / 7.0
 
         val sleepH = window.mapNotNull { it.totalSleepMin }.filter { it > 0 }.map { it / 60.0 }
         val rhr = window.mapNotNull { it.restingHr }.map { it.toDouble() }
