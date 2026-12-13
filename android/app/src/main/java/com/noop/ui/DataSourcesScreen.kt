@@ -76,6 +76,9 @@ import com.noop.ingest.NutritionCsvImporter
 import com.noop.ingest.XiaomiBandImporter
 import com.noop.ingest.CpapImporter
 import com.noop.ingest.CpapParsers
+import com.noop.ingest.CgmImporter
+import com.noop.analytics.CgmStats
+import com.noop.data.CgmStore
 import com.noop.ingest.WhoopCsvImporter
 import com.noop.ingest.WearableExportImporter
 import kotlinx.coroutines.Dispatchers
@@ -164,6 +167,9 @@ fun DataSourcesScreen(vm: AppViewModel) {
     var xiaomiDays by remember { mutableStateOf<Int?>(null) }
     // noopCPAP fork: imported CPAP nights (metricSeries "noop-cpap", one usage row per night).
     var cpapNights by remember { mutableStateOf<Int?>(null) }
+    // noopCPAP fork: CGM readings (own SQLite store) and summarised days (metricSeries "noop-cgm").
+    var cgmReadings by remember { mutableStateOf<Int?>(null) }
+    var cgmDays by remember { mutableStateOf<Int?>(null) }
     // Imported Oura / Fitbit / Garmin exports write daily metrics under their own per-brand source.
     var wearableDays by remember { mutableStateOf<Int?>(null) }
 
@@ -192,6 +198,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
         activityFiles = vm.repo.workoutsCount(ActivityFileImporter.SOURCE_ID, 0L, nowS)
         xiaomiDays = vm.repo.metricSeriesKeyCount(XiaomiBandImporter.DEFAULT_DEVICE_ID, "steps")
         cpapNights = vm.repo.metricSeriesKeyCount(CpapParsers.SOURCE_ID, CpapParsers.KEY_USAGE_H)
+        cgmReadings = withContext(Dispatchers.IO) { runCatching { CgmStore.get(context).count() }.getOrNull() }
+        cgmDays = vm.repo.metricSeriesKeyCount(CgmStats.SOURCE_ID, CgmStats.KEY_MEAN)
         wearableDays = WearableExportImporter.Brand.values().sumOf {
             vm.repo.metricSeriesKeyCount(it.sourceId, "rhr") +
                 vm.repo.metricSeriesKeyCount(it.sourceId, "sleep_total_min")
@@ -253,6 +261,32 @@ fun DataSourcesScreen(vm: AppViewModel) {
     val cpapImportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) runImport { CpapImporter.importFile(context, uri, vm.repo) } }
+
+    // noopCPAP fork: CGM file import (LibreView / Juggluco / xDrip+ CSV) and Health Connect glucose sync.
+    val cgmImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) runImport { CgmImporter.importFile(context, uri, vm.repo) } }
+    val cgmHcPermissionLauncher = rememberLauncherForActivityResult(
+        PermissionController.createRequestPermissionResultContract(),
+    ) { granted ->
+        if (granted.containsAll(CgmImporter.HC_PERMISSIONS)) {
+            runImport { CgmImporter.syncHealthConnect(context, vm.repo) }
+        } else {
+            Toast.makeText(context, "Health Connect glucose access not granted.", Toast.LENGTH_LONG).show()
+        }
+    }
+    fun startCgmSync() {
+        scope.launch {
+            val granted = runCatching {
+                HealthConnectImporter.client(context).permissionController.getGrantedPermissions()
+            }.getOrDefault(emptySet())
+            if (granted.containsAll(CgmImporter.HC_PERMISSIONS)) {
+                runImport { CgmImporter.syncHealthConnect(context, vm.repo) }
+            } else {
+                cgmHcPermissionLauncher.launch(CgmImporter.HC_PERMISSIONS)
+            }
+        }
+    }
 
     val nutritionImportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -710,6 +744,41 @@ fun DataSourcesScreen(vm: AppViewModel) {
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
             ) { cpapImportLauncher.launch(arrayOf("*/*")) }
+        }
+        }
+
+        // --- noopCPAP fork: CGM (FreeStyle Libre 3 Plus via Juggluco / LibreView) ---
+        item {
+        SourceCard(
+            title = uiString(R.string.cgm_source_title),
+            icon = Icons.Filled.FileUpload,
+            tint = Palette.metricPurple,
+            subtitle = uiString(R.string.cgm_source_subtitle),
+        ) {
+            val hasCgm = (cgmReadings ?: 0) > 0
+            StatePill(
+                title = if (hasCgm) uiString(R.string.cpap_imported) else uiString(R.string.cpap_nothing_imported),
+                tone = if (hasCgm) StrandTone.Accent else StrandTone.Neutral,
+                showsDot = true,
+            )
+            CountLine(
+                primary = cgmReadings?.let { uiString(R.string.cgm_readings_imported, it) } ?: "—",
+                secondary = cgmDays?.let { uiString(R.string.cgm_days_summarised, it) } ?: uiString(R.string.cpap_counting),
+            )
+            if (healthConnectAvailable) {
+                BackupButton(
+                    label = uiString(R.string.cgm_sync_hc_button),
+                    icon = Icons.Filled.FileUpload,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { startCgmSync() }
+            }
+            BackupButton(
+                label = uiString(R.string.cgm_import_button),
+                icon = Icons.Filled.FileUpload,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) { cgmImportLauncher.launch(arrayOf("*/*")) }
         }
         }
 

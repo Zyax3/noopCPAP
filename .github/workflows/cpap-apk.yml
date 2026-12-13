@@ -36,6 +36,7 @@ jobs:
         run: >-
           ./gradlew testFullDebugUnitTest
           --tests 'com.noop.ingest.CpapParsersTest'
+          --tests 'com.noop.ingest.CgmParsersTest'
           --tests 'com.noop.ui.SleepLayoutPrefsTest'
           --tests 'com.noop.ui.SleepSectionReorderTest'
           --tests 'com.noop.ui.GermanLocalizationTest'

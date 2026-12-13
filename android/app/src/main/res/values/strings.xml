@@ -2910,4 +2910,19 @@
     <string name="cpap_imported">Imported</string>
     <string name="cpap_counting">Counting…</string>
     <string name="cpap_source_formats">OSCAR Summary CSV · ResMed STR.edf</string>
+    <string name="cgm_source_title">Glucose (CGM)</string>
+    <string name="cgm_source_subtitle">FreeStyle Libre 3 Plus and other CGMs: sync readings that Juggluco writes to Health Connect, or import a LibreView / Juggluco / xDrip+ CSV. Stored on this device only.</string>
+    <string name="cgm_readings_imported">%1$d readings</string>
+    <string name="cgm_days_summarised">%1$d days summarised</string>
+    <string name="cgm_sync_hc_button">Sync glucose from Health Connect</string>
+    <string name="cgm_import_button">Import glucose CSV</string>
+    <string name="cgm_section_title">Glucose overnight</string>
+    <string name="cgm_overline">Glucose</string>
+    <string name="cgm_mean">Mean</string>
+    <string name="cgm_range">Range</string>
+    <string name="cgm_before_waking">Before waking</string>
+    <string name="cgm_in_range">In 70–140</string>
+    <string name="cgm_variability">Variability</string>
+    <string name="cgm_no_night">No glucose readings for this night.</string>
+    <string name="cgm_low_hint">Values below 70 mg/dL at night are often compression lows from lying on the sensor.</string>
 </resources>

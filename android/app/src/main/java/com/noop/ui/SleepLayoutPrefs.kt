@@ -43,7 +43,10 @@ enum class SleepSection(val raw: String, val title: String) {
     CONSISTENCY("consistency", "Consistency"),
 
     /** noopCPAP fork: imported CPAP therapy results for the selected night (Android-only). */
-    CPAP("cpap", "CPAP therapy");
+    CPAP("cpap", "CPAP therapy"),
+
+    /** noopCPAP fork: CGM glucose during the selected night (Android-only). */
+    GLUCOSE("glucose", "Glucose overnight");
 
     companion object {
         fun fromRaw(raw: String?): SleepSection? = entries.firstOrNull { it.raw == raw }
@@ -54,7 +57,7 @@ enum class SleepSection(val raw: String, val title: String) {
          *  card is a follow-up that requires hoisting the hero's edit/delete callbacks.) */
         val defaultOrder: List<SleepSection> = listOf(
             SLEEP_MARKS, STAGES, BODY_CLOCK, NIGHT_DETAIL, SLEEP_DEBT, STAGES_VS_TYPICAL, ASLEEP_DURATION,
-            HOURS_VS_NEEDED, CONSISTENCY, CPAP,
+            HOURS_VS_NEEDED, CONSISTENCY, CPAP, GLUCOSE,
         )
     }
 }
@@ -77,6 +80,7 @@ fun SleepSection.localizedTitle(): String = when (this) {
     SleepSection.HOURS_VS_NEEDED -> stringResource(R.string.l10n_sleep_screen_hours_vs_needed_500a0aca)
     SleepSection.CONSISTENCY -> stringResource(R.string.l10n_sleep_screen_consistency_0ea7b95e)
     SleepSection.CPAP -> stringResource(R.string.cpap_section_title)
+    SleepSection.GLUCOSE -> stringResource(R.string.cgm_section_title)
 }
 
 /**

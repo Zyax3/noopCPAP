@@ -549,6 +549,23 @@ fun SleepScreen(
     }
     val display = remember(model, night) { heroDisplay(model, night) }
 
+    // noopCPAP fork: CGM readings for the selected night's sleep window (own SQLite store, read off-main).
+    val cgmOnset = night?.let { it.heroOnsetTs ?: it.session.effectiveStartTs }
+    val cgmWake = night?.let { it.heroWakeTs ?: it.session.endTs }
+    var cgmAvailable by remember { mutableStateOf(false) }
+    var cgmNight by remember { mutableStateOf<List<com.noop.ingest.CgmParsers.Reading>?>(null) }
+    LaunchedEffect(cgmOnset, cgmWake) {
+        val store = com.noop.data.CgmStore.get(context)
+        cgmAvailable = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { store.count() > 0 }.getOrDefault(false)
+        }
+        cgmNight = if (cgmOnset != null && cgmWake != null && cgmAvailable) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { store.range(cgmOnset, cgmWake) }.getOrNull()
+            }
+        } else null
+    }
+
     val resultSnapshot = if (night != null && display != null) SleepResultSnapshot(
         scope = "${vm.activeStrapId}:${(night.heroGroup.ifEmpty { listOf(night.session) }).map { it.deviceId }.distinct().sorted().joinToString(",")}:${night.dayKey}",
         onset = night.heroOnsetTs ?: night.session.effectiveStartTs,
@@ -1013,6 +1030,15 @@ fun SleepScreen(
                             Spacer(Modifier.height(Metrics.selectorTopUp))
                             val cpapDay = night?.dayKey ?: days.lastOrNull()?.day
                             CpapNightCard(cpapDay?.let { cpapByDay[it] })
+                        }
+                    }
+                }
+                // noopCPAP fork: glucose during the selected night. Hidden until CGM data exists.
+                SleepSection.GLUCOSE -> if (cgmAvailable) item(key = k) {
+                    SleepReorderableSection(k, sleepListState, sleepSectionDrag, persistSleepOrder) {
+                        Column {
+                            Spacer(Modifier.height(Metrics.selectorTopUp))
+                            CgmNightCard(cgmNight, cgmWake)
                         }
                     }
                 }

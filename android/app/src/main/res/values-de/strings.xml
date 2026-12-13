@@ -2894,4 +2894,19 @@
     <string name="cpap_imported">Importiert</string>
     <string name="cpap_counting">Wird gezählt…</string>
     <string name="cpap_source_formats">OSCAR-Summary-CSV · ResMed STR.edf</string>
+    <string name="cgm_source_title">Glukose (CGM)</string>
+    <string name="cgm_source_subtitle">FreeStyle Libre 3 Plus und andere CGMs: Werte übernehmen, die Juggluco in Health Connect schreibt, oder eine LibreView-, Juggluco- oder xDrip+-CSV importieren. Bleibt nur auf diesem Gerät.</string>
+    <string name="cgm_readings_imported">%1$d Messwerte</string>
+    <string name="cgm_days_summarised">%1$d Tage ausgewertet</string>
+    <string name="cgm_sync_hc_button">Glukose aus Health Connect holen</string>
+    <string name="cgm_import_button">Glukose-CSV importieren</string>
+    <string name="cgm_section_title">Glukose in der Nacht</string>
+    <string name="cgm_overline">Glukose</string>
+    <string name="cgm_mean">Mittel</string>
+    <string name="cgm_range">Bereich</string>
+    <string name="cgm_before_waking">Vor dem Aufwachen</string>
+    <string name="cgm_in_range">In 70–140</string>
+    <string name="cgm_variability">Schwankung</string>
+    <string name="cgm_no_night">Keine Glukosewerte für diese Nacht.</string>
+    <string name="cgm_low_hint">Werte unter 70 mg/dl in der Nacht sind oft Kompressions-Tiefs, weil du auf dem Sensor liegst.</string>
 </resources>

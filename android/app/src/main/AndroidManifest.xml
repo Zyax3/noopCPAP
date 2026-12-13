@@ -136,6 +136,8 @@
          bottle don't have to be entered twice. Read-only; NOOP never writes water back. MUST be
          declared or Health Connect silently drops the runtime request (same trap as #412 above). -->
     <uses-permission android:name="android.permission.health.READ_HYDRATION" />
+    <!-- noopCPAP fork: CGM readings (FreeStyle Libre via Juggluco) written to Health Connect. -->
+    <uses-permission android:name="android.permission.health.READ_BLOOD_GLUCOSE" />
 
     <!-- Resolve the Health Connect provider on Android 14+ (platform) and earlier (app). -->
     <queries>
