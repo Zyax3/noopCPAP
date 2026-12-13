@@ -1611,6 +1611,8 @@ fun NoopRoot() {
     // Seed the current What's New into the Updates inbox ONCE per version (idempotent, tracks the last
     // seeded version), for onboarded users only so a brand-new user's first run isn't pre-populated. The
     // bell in the Today header surfaces it; the inbox row deep-links to the full changelog read.
+    // noopCPAP fork: a newer fork build to offer (see ForkUpdate), shown as a dialog.
+    var forkUpdate by remember { mutableStateOf<com.noop.update.ForkUpdate.Release?>(null) }
     LaunchedEffect(onboarded) {
         if (onboarded) UpdateStore.from(context).seedWhatsNewIfNeeded()
         // #1659: a sideloaded build has no store to update it, so the most NOOP can do is NOTICE a
@@ -1630,9 +1632,12 @@ fun NoopRoot() {
         val termsCurrent =
             prefs.getString(NoopPrefs.KEY_ACCEPTED_TERMS_VERSION, "") == Terms.CURRENT_VERSION
         if (onboarded && termsCurrent) {
-            com.noop.update.UpdateWatch.runIfDue(context, BuildConfig.VERSION_NAME)
+            // noopCPAP fork: the upstream daily check reads ryanbr/noop's releases, which this fork does
+            // not ship; the fork's own builds are offered by the dialog below instead.
+            forkUpdate = runCatching { com.noop.update.ForkUpdate.checkIfDue(context) }.getOrNull()
         }
     }
+    forkUpdate?.let { r -> ForkUpdateDialog(r, onDismiss = { forkUpdate = null }) }
 
     // Terms acknowledgment gate, over EVERYTHING (before onboarding/pairing/Bluetooth) until the
     // current terms version is accepted; re-appears if the terms materially change. (clickwrap)

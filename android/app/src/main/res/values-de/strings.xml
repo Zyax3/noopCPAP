@@ -3048,4 +3048,13 @@
     <string name="strength_region_pull">Ziehen</string>
     <string name="strength_region_legs">Beine</string>
     <string name="strength_region_trunk">Rumpf</string>
+    <string name="fork_update_title">Build %1$d ist verfügbar</string>
+    <string name="fork_update_body">Du hast %1$s. Neu: %2$s.</string>
+    <string name="fork_update_downloading">Wird heruntergeladen …</string>
+    <string name="fork_update_permission">Erlaube NOOP im geöffneten Fenster, Apps zu installieren, komm zurück und tippe auf Installieren.</string>
+    <string name="fork_update_failed">Der Download ist fehlgeschlagen. Du kannst die APK stattdessen auf der Release-Seite laden.</string>
+    <string name="fork_update_update">Jetzt aktualisieren</string>
+    <string name="fork_update_install">Installieren</string>
+    <string name="fork_update_open_page">Release-Seite öffnen</string>
+    <string name="fork_update_later">Später</string>
 </resources>

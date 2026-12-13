@@ -36,6 +36,15 @@ object UpdateCheck {
      *  (offline, rate-limited, malformed) resolves to [Result.Failed] so the caller shows a calm
      *  "try again" rather than crashing. */
     suspend fun check(currentVersion: String): Result = withContext(Dispatchers.IO) {
+        // noopCPAP fork: the Settings button asks the fork's own releases (cpap-build-N), not upstream's.
+        val fork = ForkUpdate.latest() ?: return@withContext Result.Failed
+        return@withContext if (fork.build > ForkUpdate.currentBuild) Result.Available(fork.title, fork.pageUrl, fork.notes)
+        else Result.UpToDate(ForkUpdate.currentLabel)
+    }
+
+    /** Upstream's check against ryanbr/noop, kept for reference; the fork does not call it. */
+    @Suppress("unused")
+    private suspend fun checkUpstream(currentVersion: String): Result = withContext(Dispatchers.IO) {
         runCatching {
             val conn = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 12_000

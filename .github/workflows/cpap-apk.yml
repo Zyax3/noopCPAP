@@ -1,6 +1,7 @@
-# noopCPAP fork: build an installable debug APK from the cpap-* branches and attach it as a workflow
-# artifact. Signed with the committed android/fork-debug.keystore (see app/build.gradle.kts), so each
-# new build installs over the previous one.
+# noopCPAP fork: build an installable debug APK from the cpap-* branches, numbered by the workflow run
+# ("Build N", versionName 12.1.0-cpap.N), and publish it as a GitHub release tagged cpap-build-N so the
+# app's update check (ForkUpdate) can offer it. Signed with the committed android/fork-debug.keystore
+# (see app/build.gradle.kts), so each new build installs over the previous one.
 name: noopCPAP APK
 
 on:
@@ -11,6 +12,9 @@ on:
       - '.github/workflows/cpap-apk.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: cpap-apk-${{ github.ref }}
   cancel-in-progress: true
@@ -19,6 +23,8 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      CPAP_BUILD: ${{ github.run_number }}
     defaults:
       run:
         working-directory: android
@@ -39,12 +45,24 @@ jobs:
           --tests 'com.noop.ingest.CgmParsersTest'
           --tests 'com.noop.ingest.OximetryParsersTest'
           --tests 'com.noop.analytics.BioAgeEngineTest'
+          --tests 'com.noop.update.ForkUpdateTest'
           --tests 'com.noop.ui.SleepLayoutPrefsTest'
           --tests 'com.noop.ui.SleepSectionReorderTest'
           --tests 'com.noop.ui.GermanLocalizationTest'
+      - name: Name the APK
+        run: cp app/build/outputs/apk/full/debug/*.apk "noopCPAP-build-$CPAP_BUILD.apk"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: noopCPAP-debug-apk
-          path: android/app/build/outputs/apk/full/debug/*.apk
+          name: noopCPAP-build-${{ github.run_number }}
+          path: android/noopCPAP-build-${{ github.run_number }}.apk
           retention-days: 30
+      - name: Publish release
+        if: github.ref == 'refs/heads/cpap-personal'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git log -1 --pretty=%B | grep -v -e '^Co-Authored-By' -e '^Claude-Session' > notes.md
+          printf '\nVersion 12.1.0-cpap.%s · commit %s\n' "$CPAP_BUILD" "${GITHUB_SHA::7}" >> notes.md
+          gh release create "cpap-build-$CPAP_BUILD" "noopCPAP-build-$CPAP_BUILD.apk" \
+            --target "$GITHUB_SHA" --title "noopCPAP Build $CPAP_BUILD" --notes-file notes.md --latest

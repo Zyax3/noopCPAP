@@ -13,6 +13,13 @@ val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
     if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
 }
+
+// noopCPAP fork: CI passes the workflow run number as CPAP_BUILD; it numbers the build, feeds the
+// versionCode (so each build installs over the last) and lets the app compare itself to the latest
+// GitHub release (ForkUpdate). Local builds are build 0.
+val cpapBuild = (System.getenv("CPAP_BUILD") ?: "0").toIntOrNull() ?: 0
+val upstreamVersionCode = 558
+val upstreamVersionName = "12.1.0"
 val isStagingRelease = project.hasProperty("stagingRelease")
 val requestedReleaseBuild = gradle.startParameter.taskNames.any {
     it.contains("Release", ignoreCase = true)
@@ -26,8 +33,9 @@ android {
         applicationId = "com.noop.whoop"
         minSdk = 26
         targetSdk = 34
-        versionCode = 558
-        versionName = "12.1.0"
+        versionCode = upstreamVersionCode * 1000 + cpapBuild
+        versionName = if (cpapBuild > 0) "$upstreamVersionName-cpap.$cpapBuild" else upstreamVersionName
+        buildConfigField("int", "CPAP_BUILD", cpapBuild.toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
