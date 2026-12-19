@@ -2934,6 +2934,8 @@
     <string name="spo2_pulse">Pulse</string>
     <string name="spo2_no_night">No oximeter recording for this night.</string>
     <string name="spo2_recorded_hours">%1$s h of valid recording</string>
+    <string name="spo2_burden_line">Hypoxic burden: %1$s</string>
+    <string name="spo2_lapat_estimate">Rough AHI estimate (Lapat): ≈ %1$s/h. From the dips alone, not a diagnosis; it reads high in mild nights.</string>
     <string name="spo2_source_title">Oximeter (Checkme O2 Max)</string>
     <string name="spo2_source_subtitle">Import overnight SpO₂ recordings: the session files O2 Insight Pro downloads over USB, or a CSV from ViHealth. Pick several files at once. Stored on this device only.</string>
     <string name="spo2_nights_imported">%1$d nights</string>

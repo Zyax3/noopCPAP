@@ -42,10 +42,12 @@ internal fun oxygenT90Tone(t90Min: Double?): OxygenTone = when {
 /**
  * noopCPAP fork (Android-only): the night's overnight oximetry (Checkme O2 Max and similar) — a
  * per-minute SpO2 sparkline with the 90 % guide, then mean / lowest / time below 90 % / desaturation
- * index (3 %) and mean pulse. [samples] are the night's samples; null or empty renders an empty state.
+ * index (3 %) and mean pulse, the dips' hypoxic burden, and — only on a night without CPAP data
+ * ([hadCpap] false) — Lapat's rough AHI estimate with its caveat; on a CPAP night the machine's own AHI is
+ * the figure to read. [samples] are the night's samples; null or empty renders an empty state.
  */
 @Composable
-internal fun OxygenNightCard(samples: List<Sample>?) {
+internal fun OxygenNightCard(samples: List<Sample>?, hadCpap: Boolean = false) {
     NoopCard(padding = Metrics.cardPadding, tint = Palette.metricCyan) {
         Column(verticalArrangement = Arrangement.spacedBy(Metrics.space14)) {
             val summary = samples?.let { OximetryStats.summarize(it) }
@@ -102,6 +104,20 @@ internal fun OxygenNightCard(samples: List<Sample>?) {
                         Text(value, style = NoopType.captionNumber, color = color)
                     }
                 }
+            }
+            summary.burden?.let {
+                Text(
+                    uiString(R.string.spo2_burden_line, String.format(Locale.US, "%.1f %%·min/h", it)),
+                    style = NoopType.caption,
+                    color = Palette.textSecondary,
+                )
+            }
+            if (!hadCpap) summary.lapatAhi?.let {
+                Text(
+                    uiString(R.string.spo2_lapat_estimate, String.format(Locale.US, "%.0f", it)),
+                    style = NoopType.caption,
+                    color = Palette.textSecondary,
+                )
             }
             Text(
                 uiString(R.string.spo2_recorded_hours, String.format(Locale.US, "%.1f", summary.validHours)),

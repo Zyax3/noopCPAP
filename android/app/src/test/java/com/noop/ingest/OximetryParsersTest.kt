@@ -1,5 +1,6 @@
 package com.noop.ingest
 
+import com.noop.analytics.LapatDetector
 import com.noop.analytics.OximetryStats
 import com.noop.ingest.OximetryParsers.Sample
 import org.junit.Assert.assertEquals
@@ -134,10 +135,28 @@ class OximetryParsersTest {
         return out
     }
 
+    /** A night with a 400 s stretch of invalid samples, a dip right after it (no baseline yet: under 60
+     *  measured seconds in the window), a 20 s hole with no samples, dips broken by an out-of-range value,
+     *  and dips that are too short once those seconds are taken out. */
+    private fun gappyNight(): List<Sample> {
+        val out = ArrayList<Sample>()
+        var t = 1_797_000_000L
+        fun run(v: Int?, sec: Int) { repeat(sec / 2) { out += Sample(t, v, 60, 0); t += 2 } }
+        run(96, 600)
+        repeat(6) { run(92, 20); run(96, 300) }
+        run(null, 400); run(96, 30); run(92, 20); run(96, 300)
+        t += 20
+        repeat(4) { run(93, 6); run(45, 2); run(93, 6); run(96, 300) }
+        repeat(3) { run(93, 8); run(45, 4); run(96, 300) }
+        run(96, 600)
+        return out
+    }
+
     @Test
     fun desaturationCountTracksTheInjectedEvents_acrossDifferentNights() {
-        // Values from an independent Python twin of the same rule (desat_twin.py), which agrees with the
-        // counts by construction: every 4-point dip counts at 3 % and 4 %, every 3-point dip only at 3 %.
+        // Oracle: Lapat's own est.py (commit 83fe101) — ceiling_baseline + detect_events over the same
+        // nights held to one value per second. Every 4-point dip counts at 3 % and 4 %, every 3-point
+        // dip only at 3 %, the 6 s dips and the 3-minute dip to 87 % count once.
         val a = night(10, 5, 4, true)
         assertEquals(16, OximetryStats.desaturations(a, 3))
         assertEquals(11, OximetryStats.desaturations(a, 4))
@@ -156,8 +175,54 @@ class OximetryParsersTest {
         assertEquals(87, s.spo2Min)
         assertEquals(60.0, s.hrMean!!, 0.001)
         assertEquals(16, s.events3)
-        assertEquals(s.events3 / s.validHours, s.odi3, 1e-9)
+        assertEquals(7.5, s.odi3, 0.0)
         assertTrue(s.spo2Mean in 95.0..96.0)
+    }
+
+    /** Expected values printed by Lapat's est.py (ceiling_baseline, detect_events, _rate, hypoxic_burden,
+     *  time_under_90) and fit.predict with A2a.json, on the same nights held to one value per second. */
+    @Test
+    fun lapatPortMatchesEstPy() {
+        data class Want(val n: Int, val measured: Int, val e3: Int, val e4: Int, val odi3: Double, val odi4: Double,
+                        val burden: Double, val t90: Double, val est: Double?)
+        val cases = listOf(
+            night(10, 5, 4, true) to Want(7704, 7704, 16, 11, 7.5, 5.1, 21.18380062305296, 2.336448598130841, 11.407210617624834),
+            night(25, 12, 7, false) to Want(15182, 15182, 37, 25, 8.8, 5.9, 10.749571861414834, 0.0, 13.054833683902313),
+            night(0, 0, 3, false) to Want(2118, 2118, 0, 0, 0.0, 0.0, 0.0, 0.0, null),
+            night(2, 0, 0, false) to Want(1840, 1840, 2, 2, 3.9, 3.9, 5.217391304347826, 0.0, null),
+            gappyNight() to Want(6082, 5642, 10, 6, 6.4, 3.8, 6.635944700460829, 0.0, null),
+        )
+        for ((samples, w) in cases) {
+            val sec = LapatDetector.toSeconds(samples)!!
+            assertEquals(w.n, sec.values.size)
+            val r = LapatDetector.analyze(sec.values)
+            assertEquals(w.measured, r.measuredSec)
+            assertEquals(w.e3, r.events3)
+            assertEquals(w.e4, r.events4)
+            assertEquals(w.odi3, r.odi3!!, 0.0)
+            assertEquals(w.odi4, r.odi4!!, 0.0)
+            assertEquals(w.burden, r.burden!!, 1e-12)
+            assertEquals(w.t90, r.t90Pct!!, 1e-12)
+            if (w.est == null) assertNull(r.ahiEstimate) else assertEquals(w.est, r.ahiEstimate!!, 1e-12)
+        }
+    }
+
+    @Test
+    fun lapatEstimateMatchesFitPredict() {
+        val want = listOf(
+            0.0 to 0.9027225535073022, 0.5 to 1.7142859916613427, 1.0 to 2.4923608108020896,
+            2.5 to 4.70234950387937, 5.0 to 8.144140399879852, 15.0 to 20.594841790946834,
+            30.0 to 37.549010516354116, 60.0 to 68.75409688819373,
+        )
+        for ((d3, est) in want) assertEquals(est, LapatDetector.estimateAhi(d3), 1e-12)
+    }
+
+    @Test
+    fun lapatRateRoundsLikeToFixed() {
+        assertEquals(0.3, LapatDetector.toFixed1(0.25), 0.0)   // exact tie → up
+        assertEquals(0.1, LapatDetector.toFixed1(0.15), 0.0)   // 0.15 is 0.1499… as a double
+        assertEquals(1.1, LapatDetector.toFixed1(1.05), 0.0)   // 1.05 is 1.0500…04 as a double
+        assertNull(LapatDetector.analyze(IntArray(59) { 96 }).odi3)
     }
 
     @Test

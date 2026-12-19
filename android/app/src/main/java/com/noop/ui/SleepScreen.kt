@@ -1066,7 +1066,7 @@ fun SleepScreen(
                     SleepReorderableSection(k, sleepListState, sleepSectionDrag, persistSleepOrder) {
                         Column {
                             Spacer(Modifier.height(Metrics.selectorTopUp))
-                            OxygenNightCard(oxyNight)
+                            OxygenNightCard(oxyNight, hadCpap = oxyDay != null && cpapByDay.containsKey(oxyDay))
                         }
                     }
                 }

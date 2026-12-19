@@ -2918,6 +2918,8 @@
     <string name="spo2_pulse">Puls</string>
     <string name="spo2_no_night">Keine Oximeter-Aufzeichnung für diese Nacht.</string>
     <string name="spo2_recorded_hours">%1$s h gültige Aufzeichnung</string>
+    <string name="spo2_burden_line">Hypoxische Last: %1$s</string>
+    <string name="spo2_lapat_estimate">Grobe AHI-Schätzung (Lapat): ≈ %1$s/h. Nur aus den Abfällen geschätzt, keine Diagnose; in leichten Nächten eher zu hoch.</string>
     <string name="spo2_source_title">Oximeter (Checkme O2 Max)</string>
     <string name="spo2_source_subtitle">Nächtliche SpO₂-Aufzeichnungen importieren: die Sitzungsdateien, die O2 Insight Pro per USB lädt, oder eine CSV aus ViHealth. Mehrere Dateien auf einmal wählbar. Bleibt auf diesem Gerät.</string>
     <string name="spo2_nights_imported">%1$d Nächte</string>
