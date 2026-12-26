@@ -162,7 +162,8 @@ internal fun scoreHeroSourceLabel(
 }
 
 /**
- * Today pull-to-sync mirrors the BLE client's manual-sync guard, so the gesture never starts a sync while
+ * Whether refreshing Today may ask the strap for a sync (see [bluetoothCheck]; the refresh itself always
+ * runs). Mirrors the BLE client's manual-sync guard, so the gesture never starts a sync while
  * disconnected, still bonding, or already offloading. Kept pure for the UI-specific contract test.
  *
  * [historyReady] is the second half of that mirror and was missing. `canRequestSync` checks `bonded`,

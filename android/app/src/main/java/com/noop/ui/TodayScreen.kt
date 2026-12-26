@@ -352,6 +352,9 @@ fun TodayScreen(
     val periodStarts by viewModel.periodStarts.collectAsStateWithLifecycle()
     var showCycleTracker by remember { mutableStateOf(false) }
     val live by viewModel.live.collectAsStateWithLifecycle()
+    // noopCPAP fork: the refresh report, and the key that re-runs the one-shot reads below after it.
+    val refresh by viewModel.todayRefresh.collectAsStateWithLifecycle()
+    val refreshSeq by viewModel.todayRefreshSeq.collectAsStateWithLifecycle()
     // The in-flight manual workout (single source of truth, survives an app kill via rehydration), so the
     // indicator card auto-appears/clears off this alone. Null↔non-null + the start drive the card; the
     // per-second clock ticks inside the card's own LaunchedEffect, never recomposing the Today body.
@@ -687,7 +690,7 @@ fun TodayScreen(
     // Keyed by day; `caloriesByDay` feeds the SELECTED-day value the dashboard card + Key-Metrics tile both
     // read — day-scoped like every other card, and like steps.
     var caloriesByDay by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
-    LaunchedEffect(days) {
+    LaunchedEffect(days, refreshSeq) {
         caloriesByDay = runCatching {
             val onDevice = viewModel.repo.resolvedSeries("active_kcal", "my-whoop", "0000-00-00", "9999-99-99",
                 strapDeviceId = viewModel.activeStrapId).points.associate { it.day to it.value }
@@ -871,7 +874,7 @@ fun TodayScreen(
     // With "Use weight from Health Connect" ON it reads Health Connect only, the source the profile holds.
     var weightKg by remember { mutableStateOf<Double?>(null) }
     val weightFromHealthConnect = ProfileStore.from(context).useHealthConnectWeight
-    LaunchedEffect(days, weightFromHealthConnect) {
+    LaunchedEffect(days, weightFromHealthConnect, refreshSeq) {
         weightKg = latestWeightKg(
             viewModel.repo.appleDaily("apple-health", "0000-01-01", "9999-12-31"),
             viewModel.repo.appleDaily("health-connect", "0000-01-01", "9999-12-31"),
@@ -892,7 +895,7 @@ fun TodayScreen(
             rollingStepsAverage(readings, java.time.LocalDate.parse(selectedDayKey))
         } else null to 0
     }
-    LaunchedEffect(days, selectedDayKey) {
+    LaunchedEffect(days, selectedDayKey, refreshSeq) {
         // Today's steps keep moving after the manual one-shot HC import, so the stored row goes
         // stale within minutes, top it up with ONE live StepsRecord read before the stored-row
         // read below. Best-effort: any HC hiccup just falls through to whatever is stored. (#150)
@@ -1246,7 +1249,7 @@ fun TodayScreen(
     // Old imports stay in history, but they do not fill the Today trend tiles.
     val window = rememberTrendWindow(days, selectedDay, keyMetricsWindowDays, spo2CandidateByDay)
 
-    LaunchedEffect(days) {
+    LaunchedEffect(days, refreshSeq) {
         // #849: this footer pass is the heavy one. It derives HR per imported workout from raw strap samples
         // (fillWorkoutHrFromStrap = potentially hundreds of raw-HR reads) and counts every workout / Apple /
         // Health-Connect row across ALL history. A bare Today re-mount (tab-away + return, or an Apple-Health
@@ -1322,33 +1325,21 @@ fun TodayScreen(
             onHorizontalDrag = { _, dragAmount -> accumulatedX += dragAmount },
         )
     }
-    val canPullToSync =
-        todayPullToSyncEnabled(liveSnap.connected, liveSnap.bonded, liveSnap.backfilling, liveSnap.historyReady)
-    // material3 1.2.1's rememberPullToRefreshState CAPTURES the `enabled` lambda ONCE (rememberSaveable,
-    // no rememberUpdatedState), so `{ canPullToSync }` would freeze the plain Boolean from the FIRST
-    // composition — and Today usually first composes before the strap has (re)connected, leaving the
-    // gesture permanently disabled for the session. Read the stable `liveSnap` State live inside the lambda
-    // instead, so each gesture check sees the current connected/bonded/backfilling. (syncNow is triple-gated
-    // anyway; this just makes the gesture actually enable once the strap is ready.)
-    val pullToSyncState = rememberPullToRefreshState(
-        enabled = {
-            todayPullToSyncEnabled(
-                liveSnap.connected, liveSnap.bonded, liveSnap.backfilling, liveSnap.historyReady,
-            )
-        },
-    )
-    LaunchedEffect(pullToSyncState.isRefreshing, canPullToSync) {
-        if (pullToSyncState.isRefreshing) {
-            if (canPullToSync) viewModel.syncNow()
-            // Historical offloads can run for a while; the existing sync chip/note owns ongoing progress.
-            pullToSyncState.endRefresh()
+    // noopCPAP fork: pulling down refreshes everything, strap or no strap. The gesture used to be the strap
+    // sync alone and was off without one; refreshToday still starts that sync when the strap can take it.
+    val pullToRefreshState = rememberPullToRefreshState()
+    LaunchedEffect(pullToRefreshState.isRefreshing) {
+        if (pullToRefreshState.isRefreshing) {
+            viewModel.refreshToday()
+            // The refresh card at the top of the list shows the progress from here on.
+            pullToRefreshState.endRefresh()
         }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .nestedScroll(pullToSyncState.nestedScrollConnection),
+            .nestedScroll(pullToRefreshState.nestedScrollConnection),
     ) {
     LazyScreenScaffold(
         modifier = daySwipeModifier,
@@ -1457,8 +1448,7 @@ fun TodayScreen(
             ) {
                 // #2169: the balancing spacer becomes the control, but ONLY while there is something to
                 // connect. A permanently visible control has to explain itself; one that appears exactly
-                // when the strap is away says what it is for by being there, and cannot be read as a
-                // reload button on a screen that never reloads. Connected, it goes back to being a
+                // when the strap is away says what it is for by being there. Connected, it goes back to being a
                 // spacer, so the wordmark is centred by the same control-sized gutter either way and
                 // nothing moves as the strap comes and goes.
                 //
@@ -1473,20 +1463,30 @@ fun TodayScreen(
                     targetValue = if (liveSnap.connected) 0f else 1f,
                     animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                 )
-                Box(
-                    modifier = Modifier.size(HeaderClusterControl),
-                    contentAlignment = Alignment.Center,
+                // noopCPAP fork: refresh leads the slot and is always there; the trailing slot has the same
+                // width, so the wordmark stays centred.
+                Row(
+                    modifier = Modifier.width(HeaderSideSlot),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    if (scanAffordance > 0.01f) {
-                        Box(modifier = Modifier.graphicsLayer { alpha = scanAffordance }) {
-                            RescanDisc(scanning = liveSnap.scanning, onClick = requestScan)
+                    RefreshDisc(running = refresh?.running == true, onClick = viewModel::refreshToday)
+                    Box(
+                        modifier = Modifier.size(HeaderClusterControl),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (scanAffordance > 0.01f) {
+                            Box(modifier = Modifier.graphicsLayer { alpha = scanAffordance }) {
+                                RescanDisc(scanning = liveSnap.scanning, onClick = requestScan)
+                            }
                         }
                     }
                 }
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     LiquidWordmark()
                 }
-                CustomizeDisc(onClick = { showLayoutEditor = true })
+                Box(modifier = Modifier.width(HeaderSideSlot), contentAlignment = Alignment.CenterEnd) {
+                    CustomizeDisc(onClick = { showLayoutEditor = true })
+                }
             }
             // The reply to a tap that went nowhere. Wording comes from the BLE layer, the same text
             // Live and Onboarding show, so this adds no copy of its own.
@@ -1500,6 +1500,10 @@ fun TodayScreen(
                 )
             }
         }
+        }
+
+        refresh?.let { state ->
+            item { TodayRefreshCard(state, onDismiss = viewModel::dismissTodayRefresh) }
         }
 
         // A "workout in progress" indicator whenever a manual workout is active (iOS parity: the Today
@@ -1970,10 +1974,10 @@ fun TodayScreen(
         // Material3's PullToRefreshContainer draws its indicator circle even at rest (progress 0, not
         // refreshing), so an idle Today showed a permanent grey dot at the top (#582). Compose it only
         // while a pull is in progress or a sync is running — the pull GESTURE flows through the Box's
-        // nestedScroll above, not this container, so gating the visual can't disable pull-to-sync.
-        if (pullToSyncState.progress > 0f || pullToSyncState.isRefreshing) {
+        // nestedScroll above, not this container, so gating the visual can't disable the gesture.
+        if (pullToRefreshState.progress > 0f || pullToRefreshState.isRefreshing) {
             PullToRefreshContainer(
-                state = pullToSyncState,
+                state = pullToRefreshState,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
@@ -2551,7 +2555,10 @@ private fun ScoringGuideIntroCard(onOpen: () -> Unit, onDismiss: () -> Unit) {
 /** The uniform diameter of the round Today-header controls — profile avatar, quick-add (+) and the strap
  *  battery ring — so they sit level in the liquid cluster (the sync chip beside them is content-sized).
  *  Single source of truth so a size tweak keeps all three in lockstep. */
-private val HeaderClusterControl = 36.dp
+internal val HeaderClusterControl = 36.dp
+
+/** The width each side of the wordmark reserves: two header controls and the gap between them. */
+private val HeaderSideSlot = HeaderClusterControl * 2 + Metrics.space8
 
 @Composable
 private fun LiquidTodayHeader(

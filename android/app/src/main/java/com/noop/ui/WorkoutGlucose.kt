@@ -38,11 +38,16 @@ internal fun workoutGlucose(startSec: Long, endSec: Long, readings: List<Reading
     val during = shown.filter { it.epochSec in startSec..endSec }
     if (during.size < 2) return null
     fun near(sec: Long) = shown.minBy { abs(it.epochSec - sec) }.takeIf { abs(it.epochSec - sec) <= NEAREST_SEC }?.mgdl
+    val atStart = near(startSec)
+    val atEnd = near(endSec)
+    // The readings that stand for start and end can lie just outside the workout. They count for the
+    // extremes too, or the start could read higher than the highest value next to it.
+    val all = during.map { it.mgdl } + listOfNotNull(atStart, atEnd)
     return WorkoutGlucose(
-        atStart = near(startSec),
-        low = during.minOf { it.mgdl },
-        high = during.maxOf { it.mgdl },
-        atEnd = near(endSec),
+        atStart = atStart,
+        low = all.min(),
+        high = all.max(),
+        atEnd = atEnd,
         chart = SeriesChart(
             points = shown.map { ChartPoint(it.epochSec, it.mgdl) },
             fromSec = startSec - BEFORE_SEC,

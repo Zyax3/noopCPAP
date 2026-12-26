@@ -45,13 +45,16 @@ object MealLog {
     private val refreshing = Mutex()
     @Volatile private var cached: Contents? = null
 
-    /** Take over a changed file from the sync folder and store its daily sums. Call off the main thread. */
-    suspend fun refresh(context: Context, repo: WhoopRepository) = refreshing.withLock {
+    /**
+     * Take over a changed file from the sync folder and store its daily sums. Call off the main thread.
+     * False when the folder holds a changed file that could not be read.
+     */
+    suspend fun refresh(context: Context, repo: WhoopRepository): Boolean = refreshing.withLock {
         val prefs = context.applicationContext.getSharedPreferences("noop_meals", Context.MODE_PRIVATE)
-        val entry = SyncFolder.find(context, FILE_NAME) ?: return@withLock
-        if (entry.lastModifiedMs == prefs.getLong(PREF_SEEN_MS, -1L)) return@withLock
-        val text = SyncFolder.readText(context, entry) ?: return@withLock
-        val contents = parse(text) ?: return@withLock   // half-written or not ours: keep what we have, retry next time
+        val entry = SyncFolder.find(context, FILE_NAME) ?: return@withLock true
+        if (entry.lastModifiedMs == prefs.getLong(PREF_SEEN_MS, -1L)) return@withLock true
+        val text = SyncFolder.readText(context, entry) ?: return@withLock false
+        val contents = parse(text) ?: return@withLock false   // half-written or not ours: keep what we have, retry next time
         localFile(context).writeText(text)
         cached = contents
         for (key in MealStats.KEYS) repo.deleteMetricSeries(MealStats.SOURCE_ID, key)
@@ -61,6 +64,7 @@ object MealLog {
             repo.upsertMetricSeries(rows)
         }
         prefs.edit().putLong(PREF_SEEN_MS, entry.lastModifiedMs).apply()
+        true
     }
 
     /** Everything logged. Blocking on first use. */

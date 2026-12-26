@@ -37,6 +37,7 @@ import com.noop.ble.PuffinExperiment
 import com.noop.ble.WhoopConnectionService
 import com.noop.ble.WhoopModel
 import androidx.health.connect.client.HealthConnectClient
+import com.noop.data.CgmStore
 import com.noop.data.DailyMetric
 import com.noop.data.CycleTrackingStore
 import com.noop.data.HrSample
@@ -53,10 +54,13 @@ import com.noop.notif.StrainTargetNotifier
 import com.noop.notif.ScheduledReportPolicy
 import com.noop.notif.scorePctOrNull
 import com.noop.protocol.CommandNumber
+import com.noop.update.ForkUpdate
 import com.noop.widget.WidgetSnapshot
 import com.noop.widget.WidgetSnapshotStore
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -71,6 +75,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -2654,28 +2659,91 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val last = _hcLastSync.value
         val now = System.currentTimeMillis()
         if (!force && last != 0L && now - last < intervalMs) return
-        viewModelScope.launch {
-            val ran = withContext(Dispatchers.IO) {
-                if (HealthConnectImporter.sdkStatus(appContext) != HealthConnectClient.SDK_AVAILABLE) {
-                    return@withContext false
-                }
-                val granted = runCatching {
-                    HealthConnectImporter.client(appContext).permissionController.getGrantedPermissions()
-                }.getOrDefault(emptySet())
-                val selectedPermissions = HealthConnectImporter.permissionsFor(
-                    HealthConnectImporter.selectedCategories(appContext),
-                )
-                // Partial permissions are fine (#150): auto-import as long as at least one type is granted.
-                if (granted.none { it in selectedPermissions }) return@withContext false
-                // Pass the profile height so the importer can derive BMI (Health Connect has no BMI record).
-                runCatching { HealthConnectImporter.import(appContext, repository, profileStore.heightCm) }.isSuccess
+        viewModelScope.launch { importHealthConnect() }
+    }
+
+    /** The general Health Connect import, stamping the last-sync time when it ran. */
+    private suspend fun importHealthConnect(): HealthStatus {
+        val status = withContext(Dispatchers.IO) {
+            if (HealthConnectImporter.sdkStatus(appContext) != HealthConnectClient.SDK_AVAILABLE) {
+                return@withContext HealthStatus.UNAVAILABLE
             }
-            if (ran) {
-                val t = System.currentTimeMillis()
-                NoopPrefs.setHcLastSync(appContext, t)
-                _hcLastSync.value = t
+            val granted = runCatching {
+                HealthConnectImporter.client(appContext).permissionController.getGrantedPermissions()
+            }.getOrNull() ?: return@withContext HealthStatus.FAILED
+            val selectedPermissions = HealthConnectImporter.permissionsFor(
+                HealthConnectImporter.selectedCategories(appContext),
+            )
+            // Partial permissions are fine (#150): auto-import as long as at least one type is granted.
+            if (granted.none { it in selectedPermissions }) return@withContext HealthStatus.NO_ACCESS
+            // Pass the profile height so the importer can derive BMI (Health Connect has no BMI record).
+            runCatching { HealthConnectImporter.import(appContext, repository, profileStore.heightCm) }
+                .fold({ HealthStatus.DONE }, { HealthStatus.FAILED })
+        }
+        if (status == HealthStatus.DONE) {
+            val t = System.currentTimeMillis()
+            NoopPrefs.setHcLastSync(appContext, t)
+            _hcLastSync.value = t
+        }
+        return status
+    }
+
+    // MARK: - Refresh on Today (noopCPAP fork)
+
+    private val _todayRefresh = MutableStateFlow<TodayRefreshState?>(null)
+    /** The running or last refresh, or null when there is nothing to report. */
+    val todayRefresh: StateFlow<TodayRefreshState?> = _todayRefresh.asStateFlow()
+
+    private val _todayRefreshSeq = MutableStateFlow(0)
+    /** Grows whenever a refresh has stored new data. Keys Today's one-shot reads, which no Room flow drives. */
+    val todayRefreshSeq: StateFlow<Int> = _todayRefreshSeq.asStateFlow()
+
+    /** Outlives the refresh that started it when Health Connect is slow, so a second refresh joins it. */
+    private var healthRefreshJob: Deferred<HealthRefresh>? = null
+
+    /** Refresh everything Today depends on; see [TodayRefreshState]. No-op while one is running. */
+    fun refreshToday() {
+        if (_todayRefresh.value?.running == true) return
+        _todayRefresh.value = TodayRefreshState()
+        fun report(change: TodayRefreshState.() -> TodayRefreshState) = _todayRefresh.update { it?.change() }
+        viewModelScope.launch {
+            val bluetooth = bluetoothCheck(appContext, live.value)
+            if (bluetooth == BluetoothCheck.SYNC_READY) syncNow()
+            report { copy(bluetooth = bluetooth) }
+            val update = launch {
+                val found = ForkUpdate.checkNow(appContext)
+                report { copy(update = found) }
+            }
+            val reading = healthRefreshJob?.takeIf { it.isActive }
+                ?: viewModelScope.async { readHealthConnect() }.also { healthRefreshJob = it }
+            val health = withTimeoutOrNull(HEALTH_REFRESH_WAIT_MS) { reading.await() }
+                ?: HealthRefresh(HealthStatus.STILL_READING)
+            report { copy(health = health) }
+            // After the reads, so the export carries what they brought.
+            val folder = withContext(Dispatchers.IO) { CoachExport.refreshFolder(appContext) }
+            report { copy(folder = folder) }
+            update.join()
+            report { copy(running = false, finishedAtMs = System.currentTimeMillis()) }
+            val finished = _todayRefresh.value
+            if (finished?.needsAttention == false) {
+                delay(REFRESH_CARD_MS)
+                _todayRefresh.compareAndSet(finished, null)
             }
         }
+    }
+
+    fun dismissTodayRefresh() {
+        if (_todayRefresh.value?.running == false) _todayRefresh.value = null
+    }
+
+    private suspend fun readHealthConnect(): HealthRefresh = withContext(Dispatchers.IO) {
+        val vitals = runCatching { CoachExport.syncHealthConnect(appContext) }.getOrDefault(HealthStatus.FAILED)
+        // The general import re-reads its whole window, so repeated refreshes run it at most this often.
+        val due = System.currentTimeMillis() - _hcLastSync.value !in 0 until GENERAL_IMPORT_MIN_GAP_MS
+        val general = if (_hcAutoSync.value && due) importHealthConnect() else null
+        val latest = runCatching { CgmStore.get(appContext).latestTs() }.getOrNull()
+        _todayRefreshSeq.update { it + 1 }
+        HealthRefresh(mergeHealthStatus(vitals, general), latest)
     }
 
     /** How many screens currently want the live HR stream (Live, Health Monitor, …). The stream stays
@@ -3243,6 +3311,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
          * follow-up.
          */
         const val ANALYZE_INTERVAL_MS = 30 * 60 * 1_000L
+        /** How long a refresh waits for Health Connect before it reports the read as still going. */
+        const val HEALTH_REFRESH_WAIT_MS = 45_000L
+        /** Shortest gap between two general Health Connect imports started by a refresh. */
+        const val GENERAL_IMPORT_MIN_GAP_MS = 15 * 60 * 1_000L
+        /** How long the refresh card stays once everything went well. */
+        const val REFRESH_CARD_MS = 15_000L
         /** Daily re-arm cadence for the single-instant strap firmware alarm (secondary buzz cue). */
         const val STRAP_ALARM_REARM_INTERVAL_MS = 24 * 60 * 60 * 1_000L
         /** SharedPreferences key for the persisted double-tap action (stored as the enum NAME). */
