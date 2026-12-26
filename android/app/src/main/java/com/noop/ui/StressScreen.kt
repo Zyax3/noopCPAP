@@ -6,8 +6,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -984,23 +982,12 @@ private fun DaytimeStressLine(hours: List<DaytimeStress.HourPoint>) {
             .clip(RoundedCornerShape(Metrics.cornerSm))
             .semantics { contentDescription = daytimeLineDescription(hours) }
             .pointerInput(hours) {
-                // Single gesture handler: first touch shows the crosshair; dragging scrubs
-                // across hours; lifting the finger clears it.
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val chartW = (size.width - yAxisPx).coerceAtLeast(1f)
-                    scrubFrac = ((down.position.x - yAxisPx) / chartW).coerceIn(0f, 1f)
-                    var ptr = down
-                    while (ptr.pressed) {
-                        val event = awaitPointerEvent()
-                        ptr = event.changes.firstOrNull() ?: break
-                        if (ptr.pressed) {
-                            ptr.consume()
-                            scrubFrac = ((ptr.position.x - yAxisPx) / chartW).coerceIn(0f, 1f)
-                        }
-                    }
-                    scrubFrac = null
-                }
+                // First touch shows the crosshair; dragging sideways scrubs across hours; lifting the
+                // finger clears it. An up or down drag scrolls the page.
+                chartScrubGestures(
+                    onScrub = { x -> scrubFrac = ((x - yAxisPx) / (size.width - yAxisPx).coerceAtLeast(1f)).coerceIn(0f, 1f) },
+                    onEnd = { scrubFrac = null },
+                )
             },
     ) {
         // STATIC base layer — axis + gradient line/fill. `drawWithCache` rebuilds the cached Paths only

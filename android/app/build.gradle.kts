@@ -21,6 +21,11 @@ val cpapBuild = (System.getenv("CPAP_BUILD") ?: "0").toIntOrNull() ?: 0
 val upstreamVersionCode = 558
 val upstreamVersionName = "12.1.0"
 val isStagingRelease = project.hasProperty("stagingRelease")
+// noopCPAP fork: `-PforkRelease` is what the fork ships. It is the release build type (not debuggable, so
+// ART compiles it ahead of time with Compose's baseline profiles and scrolling stays smooth), but it keeps
+// the `.debug` application id and the fork's debug key of the earlier debug builds, so it installs over
+// them and all data on the phone stays.
+val isForkRelease = project.hasProperty("forkRelease")
 val requestedReleaseBuild = gradle.startParameter.taskNames.any {
     it.contains("Release", ignoreCase = true)
 }
@@ -36,6 +41,10 @@ android {
         versionCode = upstreamVersionCode * 1000 + cpapBuild
         versionName = if (cpapBuild > 0) "$upstreamVersionName-cpap.$cpapBuild" else upstreamVersionName
         buildConfigField("int", "CPAP_BUILD", cpapBuild.toString())
+
+        // noopCPAP fork: ship English and German only. The other values-* folders stay in the source tree so
+        // upstream merges stay clean; neither they nor the libraries' translations reach the APK.
+        resourceConfigurations += listOf("en", "de")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -81,7 +90,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            if (!keystorePropsFile.exists() && !isStagingRelease && requestedReleaseBuild) {
+            if (!keystorePropsFile.exists() && !isStagingRelease && !isForkRelease && requestedReleaseBuild) {
                 throw GradleException(
                     "Refusing to build a real release without keystore.properties. " +
                         "Use -PstagingRelease for debug-key staging artifacts only."
@@ -89,7 +98,7 @@ android {
             }
             // Real release key when keystore.properties is present. The debug-key fallback is allowed
             // only for explicit fork/staging artifacts that install under their own application id.
-            signingConfig = if (keystorePropsFile.exists()) {
+            signingConfig = if (keystorePropsFile.exists() && !isForkRelease) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
@@ -100,6 +109,9 @@ android {
             if (isStagingRelease) {
                 applicationIdSuffix = ".staging"
                 versionNameSuffix = "-staging"
+            }
+            if (isForkRelease) {
+                applicationIdSuffix = ".debug"
             }
         }
     }

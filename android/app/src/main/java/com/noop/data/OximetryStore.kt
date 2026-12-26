@@ -69,8 +69,7 @@ class OximetryStore private constructor(context: Context) :
         return out
     }
 
-    fun count(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM spo2", null)
-        .use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+    fun isEmpty(): Boolean = readableDatabase.rawQuery("SELECT 1 FROM spo2 LIMIT 1", null).use { !it.moveToFirst() }
 
     companion object {
         private const val DB_NAME = "noop_oximetry.db"

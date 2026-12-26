@@ -11,17 +11,13 @@ import java.util.Locale
  * formatting follows this selection through [Locale.setDefault]. Adding a language here therefore
  * requires auditing default-locale parsers and formatters, especially persistent day keys: storage
  * formats must pin their locale and chronology before supporting different numeral or calendar systems.
+ *
+ * noopCPAP fork: only English and German ship; `resourceConfigurations` in app/build.gradle.kts drops the rest.
  */
 enum class AppLanguage(val storageValue: String?, val autonym: String) {
     SYSTEM(null, ""),
     ENGLISH("en", "English"),
-    GERMAN("de", "Deutsch"),
-    SPANISH("es", "Español"),
-    FRENCH("fr", "Français"),
-    ITALIAN("it", "Italiano"),
-    PORTUGUESE("pt-PT", "Português"),
-    POLISH("pl", "Polski"),
-    CHINESE("zh", "中文");
+    GERMAN("de", "Deutsch");
 
     companion object {
         fun fromStorage(raw: String?): AppLanguage =

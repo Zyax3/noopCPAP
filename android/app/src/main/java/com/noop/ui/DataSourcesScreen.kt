@@ -79,6 +79,7 @@ import com.noop.ingest.CpapParsers
 import com.noop.ingest.CgmImporter
 import com.noop.analytics.CgmStats
 import com.noop.data.CgmStore
+import com.noop.data.SyncFolder
 import com.noop.ingest.BloodPressureImporter
 import com.noop.ingest.OximetryImporter
 import com.noop.analytics.OximetryStats
@@ -177,7 +178,7 @@ fun DataSourcesScreen(vm: AppViewModel) {
     // noopCPAP fork: blood-pressure readings from Health Connect (Lab Book rows), oximetry nights, coach export.
     var bpReadings by remember { mutableStateOf<Int?>(null) }
     var oxyNights by remember { mutableStateOf<Int?>(null) }
-    var coachFolder by remember { mutableStateOf(CoachExportPrefs.treeUri(context)) }
+    var coachFolder by remember { mutableStateOf(SyncFolder.uri(context)) }
     var coachLast by remember { mutableStateOf(CoachExport.describeLast(context)) }
     // Imported Oura / Fitbit / Garmin exports write daily metrics under their own per-brand source.
     var wearableDays by remember { mutableStateOf<Int?>(null) }
@@ -341,7 +342,7 @@ fun DataSourcesScreen(vm: AppViewModel) {
                 android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
         }
-        CoachExportPrefs.setTreeUri(context, uri)
+        SyncFolder.setUri(context, uri)
         coachFolder = uri
         runCatching { CoachExport.reschedule(context) }
         scope.launch {
