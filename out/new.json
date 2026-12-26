@@ -1,0 +1,57 @@
+{
+ "cold_start_ms": [
+  "TotalTime: 1681"
+ ],
+ "tab0": {
+  "frames": 196,
+  "ui_p50": 0.9,
+  "ui_p90": 4.1,
+  "ui_p95": 7.7,
+  "ui_p99": 29.2,
+  "ui_max": 103.5,
+  "ui_over16": 1.0,
+  "ui_over8": 4.1
+ },
+ "tab1": {
+  "frames": 396,
+  "ui_p50": 0.6,
+  "ui_p90": 2.2,
+  "ui_p95": 5.3,
+  "ui_p99": 27.2,
+  "ui_max": 75.2,
+  "ui_over16": 1.5,
+  "ui_over8": 3.3
+ },
+ "tab2": {
+  "frames": 280,
+  "ui_p50": 0.6,
+  "ui_p90": 3.7,
+  "ui_p95": 8.8,
+  "ui_p99": 20.2,
+  "ui_max": 60.2,
+  "ui_over16": 1.4,
+  "ui_over8": 5.0
+ },
+ "tab3": {
+  "frames": 38,
+  "ui_p50": 0.5,
+  "ui_p90": 3.8,
+  "ui_p95": 4.3,
+  "ui_p99": 24.7,
+  "ui_max": 24.7,
+  "ui_over16": 2.6,
+  "ui_over8": 2.6
+ },
+ "tab4": {
+  "frames": 233,
+  "ui_p50": 0.3,
+  "ui_p90": 1.1,
+  "ui_p95": 2.5,
+  "ui_p99": 6.6,
+  "ui_max": 10.7,
+  "ui_over16": 0.0,
+  "ui_over8": 0.4
+ },
+ "crash": "",
+ "alive": true
+}
