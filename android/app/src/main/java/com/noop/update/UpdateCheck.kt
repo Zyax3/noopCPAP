@@ -2,9 +2,6 @@ package com.noop.update
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * "Check for updates": a single call to the project's PUBLIC releases API (GitHub) that reads the latest
@@ -24,8 +21,6 @@ import java.net.URL
  */
 object UpdateCheck {
 
-    private const val ENDPOINT = "https://api.github.com/repos/ryanbr/noop/releases/latest"
-
     sealed interface Result {
         data class UpToDate(val version: String) : Result
         data class Available(val version: String, val url: String, val notes: String) : Result
@@ -40,29 +35,6 @@ object UpdateCheck {
         val fork = ForkUpdate.latest() ?: return@withContext Result.Failed
         return@withContext if (fork.build > ForkUpdate.currentBuild) Result.Available(fork.title, fork.pageUrl, fork.notes)
         else Result.UpToDate(ForkUpdate.currentLabel)
-    }
-
-    /** Upstream's check against ryanbr/noop, kept for reference; the fork does not call it. */
-    @Suppress("unused")
-    private suspend fun checkUpstream(currentVersion: String): Result = withContext(Dispatchers.IO) {
-        runCatching {
-            val conn = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 12_000
-                readTimeout = 12_000
-                setRequestProperty("Accept", "application/vnd.github+json")
-            }
-            try {
-                if (conn.responseCode != 200) return@runCatching Result.Failed
-                val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                val latest = json.getString("tag_name").removePrefix("v")
-                val url = json.getString("html_url")
-                val notes = cleanNotes(json.optString("body", ""))
-                if (isNewer(latest, currentVersion)) Result.Available(latest, url, notes)
-                else Result.UpToDate(latest)
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrDefault(Result.Failed)
     }
 
     /**
