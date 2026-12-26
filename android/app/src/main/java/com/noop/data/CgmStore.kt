@@ -58,6 +58,8 @@ class CgmStore private constructor(context: Context) :
     fun count(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM glucose", null)
         .use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
+    fun isEmpty(): Boolean = readableDatabase.rawQuery("SELECT 1 FROM glucose LIMIT 1", null).use { !it.moveToFirst() }
+
     /** Newest reading time (epoch s), or null when empty. */
     fun latestTs(): Long? = readableDatabase.rawQuery("SELECT MAX(ts) FROM glucose", null)
         .use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }

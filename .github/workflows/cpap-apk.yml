@@ -1,4 +1,4 @@
-# noopCPAP fork: build an installable debug APK from the cpap-* branches, numbered by the workflow run
+# noopCPAP fork: build the installable fork APK (-PforkRelease) from the cpap-* branches, numbered by the run
 # ("Build N", versionName 12.1.0-cpap.N), and publish it as a GitHub release tagged cpap-build-N so the
 # app's update check (ForkUpdate) can offer it. Signed with the committed android/fork-debug.keystore
 # (see app/build.gradle.kts), so each new build installs over the previous one.
@@ -36,8 +36,8 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/wrapper-validation@v5
       - uses: gradle/actions/setup-gradle@v5
-      - name: Build debug APK
-        run: ./gradlew assembleFullDebug
+      - name: Build the fork APK
+        run: ./gradlew assembleFullRelease -PforkRelease
       - name: Unit tests (CPAP + touched suites)
         run: >-
           ./gradlew testFullDebugUnitTest
@@ -45,12 +45,15 @@ jobs:
           --tests 'com.noop.ingest.CgmParsersTest'
           --tests 'com.noop.ingest.OximetryParsersTest'
           --tests 'com.noop.analytics.BioAgeEngineTest'
+          --tests 'com.noop.analytics.MealResponseTest'
+          --tests 'com.noop.data.MealLogTest'
+          --tests 'com.noop.ui.GlucoseDayTest'
           --tests 'com.noop.update.ForkUpdateTest'
           --tests 'com.noop.ui.SleepLayoutPrefsTest'
           --tests 'com.noop.ui.SleepSectionReorderTest'
           --tests 'com.noop.ui.GermanLocalizationTest'
       - name: Name the APK
-        run: cp app/build/outputs/apk/full/debug/*.apk "noopCPAP-build-$CPAP_BUILD.apk"
+        run: cp app/build/outputs/apk/full/release/*.apk "noopCPAP-build-$CPAP_BUILD.apk"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

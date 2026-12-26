@@ -113,15 +113,29 @@ internal suspend fun loadBioAge(vm: AppViewModel, context: Context): BioAgeData?
     BioAgeData(long, short, pace, history, Factor.values().filter { it !in present })
 }
 
+/**
+ * The last result, kept while the app runs. The entry card sits in a lazy list and starts over whenever it
+ * scrolls back into view; without this it re-read half a year of data and recomputed 27 windows each time.
+ */
+private object BioAgeCache {
+    private const val MAX_AGE_MS = 15 * 60_000L
+    var data: BioAgeData? = null
+        private set
+    private var storedAtMs = 0L
+
+    fun isFresh() = data != null && System.currentTimeMillis() - storedAtMs < MAX_AGE_MS
+    fun store(value: BioAgeData?) { data = value; storedAtMs = System.currentTimeMillis() }
+}
+
 /** Compact Health-screen entry: the number and its pace; a tap opens the full screen. */
 @Composable
 internal fun BioAgeEntryCard(vm: AppViewModel) {
     val context = LocalContext.current
-    var data by remember { mutableStateOf<BioAgeData?>(null) }
-    var loaded by remember { mutableStateOf(false) }
+    var data by remember { mutableStateOf(BioAgeCache.data) }
+    var loaded by remember { mutableStateOf(data != null) }
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        data = runCatching { loadBioAge(vm, context) }.getOrNull()
+        if (!BioAgeCache.isFresh()) data = runCatching { loadBioAge(vm, context) }.getOrNull().also(BioAgeCache::store)
         loaded = true
     }
     NoopCard(padding = Metrics.cardPadding, modifier = Modifier.clickable(enabled = data != null) { open = true }) {

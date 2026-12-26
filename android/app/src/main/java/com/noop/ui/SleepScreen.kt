@@ -549,41 +549,13 @@ fun SleepScreen(
     }
     val display = remember(model, night) { heroDisplay(model, night) }
 
-    // noopCPAP fork: CGM readings for the selected night's sleep window (own SQLite store, read off-main).
-    val cgmOnset = night?.let { it.heroOnsetTs ?: it.session.effectiveStartTs }
-    val cgmWake = night?.let { it.heroWakeTs ?: it.session.endTs }
-    var cgmAvailable by remember { mutableStateOf(false) }
-    var cgmNight by remember { mutableStateOf<List<com.noop.ingest.CgmParsers.Reading>?>(null) }
-    LaunchedEffect(cgmOnset, cgmWake) {
-        val store = com.noop.data.CgmStore.get(context)
-        cgmAvailable = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { store.count() > 0 }.getOrDefault(false)
-        }
-        cgmNight = if (cgmOnset != null && cgmWake != null && cgmAvailable) {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { store.range(cgmOnset, cgmWake) }.getOrNull()
-            }
-        } else null
-    }
-
-    // noopCPAP fork: overnight oximetry (Checkme O2 Max) for the selected night, keyed like CPAP by wake day.
-    val oxyDay = night?.dayKey ?: days.lastOrNull()?.day
-    var oxyAvailable by remember { mutableStateOf(false) }
-    var oxyNight by remember { mutableStateOf<List<com.noop.ingest.OximetryParsers.Sample>?>(null) }
-    LaunchedEffect(oxyDay) {
-        val store = com.noop.data.OximetryStore.get(context)
-        oxyAvailable = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { store.count() > 0 }.getOrDefault(false)
-        }
-        oxyNight = if (oxyDay != null && oxyAvailable) {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    val (from, to) = com.noop.analytics.OximetryStats.nightBounds(oxyDay, java.time.ZoneId.systemDefault())
-                    store.range(from, to)
-                }.getOrNull()
-            }
-        } else null
-    }
+    // noopCPAP fork: glucose and overnight oximetry of the selected night, prepared off the main thread.
+    val glucoseNight by rememberGlucoseNight(
+        onsetSec = night?.let { it.heroOnsetTs ?: it.session.effectiveStartTs },
+        wakeSec = night?.let { it.heroWakeTs ?: it.session.endTs },
+    )
+    val sensorDay = night?.dayKey ?: days.lastOrNull()?.day   // CPAP and oximetry are keyed by wake day
+    val oxygenNight by rememberOxygenNight(sensorDay)
 
     val resultSnapshot = if (night != null && display != null) SleepResultSnapshot(
         scope = "${vm.activeStrapId}:${(night.heroGroup.ifEmpty { listOf(night.session) }).map { it.deviceId }.distinct().sorted().joinToString(",")}:${night.dayKey}",
@@ -1047,26 +1019,25 @@ fun SleepScreen(
                     SleepReorderableSection(k, sleepListState, sleepSectionDrag, persistSleepOrder) {
                         Column {
                             Spacer(Modifier.height(Metrics.selectorTopUp))
-                            val cpapDay = night?.dayKey ?: days.lastOrNull()?.day
-                            CpapNightCard(cpapDay?.let { cpapByDay[it] })
+                            CpapNightCard(sensorDay?.let { cpapByDay[it] })
                         }
                     }
                 }
                 // noopCPAP fork: glucose during the selected night. Hidden until CGM data exists.
-                SleepSection.GLUCOSE -> if (cgmAvailable) item(key = k) {
+                SleepSection.GLUCOSE -> if (glucoseNight.available) item(key = k) {
                     SleepReorderableSection(k, sleepListState, sleepSectionDrag, persistSleepOrder) {
                         Column {
                             Spacer(Modifier.height(Metrics.selectorTopUp))
-                            CgmNightCard(cgmNight, cgmWake)
+                            CgmNightCard(glucoseNight.night)
                         }
                     }
                 }
                 // noopCPAP fork: overnight oximetry. Hidden until an oximeter recording was imported.
-                SleepSection.OXYGEN -> if (oxyAvailable) item(key = k) {
+                SleepSection.OXYGEN -> if (oxygenNight.available) item(key = k) {
                     SleepReorderableSection(k, sleepListState, sleepSectionDrag, persistSleepOrder) {
                         Column {
                             Spacer(Modifier.height(Metrics.selectorTopUp))
-                            OxygenNightCard(oxyNight, hadCpap = oxyDay != null && cpapByDay.containsKey(oxyDay))
+                            OxygenNightCard(oxygenNight.night, hadCpap = sensorDay != null && cpapByDay.containsKey(sensorDay))
                         }
                     }
                 }

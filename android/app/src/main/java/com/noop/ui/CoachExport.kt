@@ -1,8 +1,6 @@
 package com.noop.ui
 
 import android.content.Context
-import android.net.Uri
-import android.provider.DocumentsContract
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -17,7 +15,9 @@ import com.noop.analytics.LabMarkerCategory
 import com.noop.analytics.OximetryStats
 import com.noop.data.CgmStore
 import com.noop.data.DailyMetric
+import com.noop.data.MealLog
 import com.noop.data.OximetryStore
+import com.noop.data.SyncFolder
 import com.noop.data.WhoopRepository
 import com.noop.ingest.BloodPressureImporter
 import com.noop.ingest.CgmImporter
@@ -63,6 +63,9 @@ object CoachExport {
     private const val DELAYED_MIN = 10L
     private const val FOREGROUND_THROTTLE_MS = 15L * 60_000L
 
+    private const val KEY_LAST_MS = "last_ms"
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("noop_coach_export", Context.MODE_PRIVATE)
+
     private const val WORK_PERIODIC = "noop-coach-export"
     private const val WORK_DELAYED = "noop-coach-export-delayed"
 
@@ -76,15 +79,19 @@ object CoachExport {
 
     // ── Triggers ─────────────────────────────────────────────────────────────────────────────
 
-    /** App came to the foreground: pull Health Connect, export now, and once more a little later. */
+    /**
+     * App came to the foreground: take over a changed meal log (every time, it is one cheap lookup), then
+     * at most every [FOREGROUND_THROTTLE_MS] pull Health Connect, export, and export once more a little later.
+     */
     fun onForeground(context: Context) {
         val app = context.applicationContext
+        scope.launch { runCatching { MealLog.sync(app) } }
         val now = System.currentTimeMillis()
         if (now - lastForegroundMs < FOREGROUND_THROTTLE_MS) return
         lastForegroundMs = now
         scope.launch {
             runCatching { syncHealthConnect(app) }
-            if (CoachExportPrefs.treeUri(app) == null) return@launch
+            if (SyncFolder.uri(app) == null) return@launch
             runCatching { exportNow(app) }
             runCatching {
                 WorkManager.getInstance(app).enqueueUniqueWork(
@@ -99,7 +106,7 @@ object CoachExport {
     /** Self-heal the periodic export (no-op without a folder). */
     fun reschedule(context: Context) {
         val wm = WorkManager.getInstance(context.applicationContext)
-        if (CoachExportPrefs.treeUri(context) == null) {
+        if (SyncFolder.uri(context) == null) {
             wm.cancelUniqueWork(WORK_PERIODIC)
             return
         }
@@ -132,7 +139,7 @@ object CoachExport {
      */
     suspend fun writeShareFile(context: Context): java.io.File {
         runCatching { syncHealthConnect(context) }
-        if (CoachExportPrefs.treeUri(context) != null) runCatching { exportNow(context) }
+        if (SyncFolder.uri(context) != null) runCatching { exportNow(context) }
         val json = buildJson(context).toString(1)
         val dir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
         dir.listFiles { f -> f.name.startsWith("noop-coach-export") }?.forEach { it.delete() }
@@ -156,38 +163,11 @@ object CoachExport {
 
     /** Build and write the export into the chosen folder. False when no folder is set or writing failed. */
     suspend fun exportNow(context: Context): Boolean = mutex.withLock {
-        val tree = CoachExportPrefs.treeUri(context) ?: return false
-        val json = buildJson(context).toString(1)
-        val ok = runCatching { writeToTree(context, tree, json.toByteArray(Charsets.UTF_8)) }.getOrDefault(false)
-        if (ok) CoachExportPrefs.setLastExportMs(context, System.currentTimeMillis())
+        if (SyncFolder.uri(context) == null) return false
+        val json = buildJson(context).toString(1).toByteArray(Charsets.UTF_8)
+        val ok = runCatching { SyncFolder.write(context, FILE_NAME, MIME, json) }.getOrDefault(false)
+        if (ok) prefs(context).edit().putLong(KEY_LAST_MS, System.currentTimeMillis()).apply()
         ok
-    }
-
-    private fun writeToTree(context: Context, treeUri: Uri, bytes: ByteArray): Boolean {
-        val resolver = context.contentResolver
-        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
-        val existing = resolver.query(
-            DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId),
-            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-            null, null, null,
-        )?.use { c ->
-            var found: Uri? = null
-            while (c.moveToNext()) {
-                if (c.getString(1) == FILE_NAME) {
-                    found = DocumentsContract.buildDocumentUriUsingTree(treeUri, c.getString(0))
-                    break
-                }
-            }
-            found
-        }
-        val target = existing ?: DocumentsContract.createDocument(
-            resolver,
-            DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId),
-            MIME,
-            FILE_NAME,
-        ) ?: return false
-        resolver.openOutputStream(target, "wt")?.use { it.write(bytes) } ?: return false
-        return true
     }
 
     // ── Content ──────────────────────────────────────────────────────────────────────────────
@@ -398,7 +378,7 @@ object CoachExport {
 
     /** Today's date in the device zone (for the UI's "last export" line). */
     fun describeLast(context: Context): String? {
-        val ms = CoachExportPrefs.lastExportMs(context).takeIf { it > 0 } ?: return null
+        val ms = prefs(context).getLong(KEY_LAST_MS, 0L).takeIf { it > 0 } ?: return null
         val z = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
         val day = if (z.toLocalDate() == LocalDate.now()) "" else z.format(DateTimeFormatter.ofPattern("dd.MM. "))
         return day + z.format(DateTimeFormatter.ofPattern("HH:mm"))
@@ -408,18 +388,7 @@ object CoachExport {
 /** One background export (periodic or the delayed follow-up after foregrounding). */
 class CoachExportWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        if (CoachExportPrefs.treeUri(applicationContext) == null) return Result.success()
+        if (SyncFolder.uri(applicationContext) == null) return Result.success()
         return if (CoachExport.exportNow(applicationContext)) Result.success() else Result.retry()
     }
-}
-
-/** The chosen export folder and the last successful export time. */
-object CoachExportPrefs {
-    private const val FILE = "noop_coach_export"
-    private fun p(c: Context) = c.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-
-    fun treeUri(c: Context): Uri? = p(c).getString("tree_uri", null)?.let(Uri::parse)
-    fun setTreeUri(c: Context, uri: Uri?) = p(c).edit().putString("tree_uri", uri?.toString()).apply()
-    fun lastExportMs(c: Context): Long = p(c).getLong("last_ms", 0L)
-    fun setLastExportMs(c: Context, ms: Long) = p(c).edit().putLong("last_ms", ms).apply()
 }

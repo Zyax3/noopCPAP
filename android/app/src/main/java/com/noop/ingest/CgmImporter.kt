@@ -35,6 +35,10 @@ object CgmImporter {
     /** First Health Connect sync reaches back this far. */
     private const val FIRST_SYNC_DAYS = 30L
 
+    /** Later syncs re-read this far before the newest reading: after a phone restart or a day out of range,
+     *  Juggluco delivers the sensor's stored readings only once it is back, after newer live ones. */
+    private const val OVERLAP_SEC = 86_400L
+
     suspend fun importFile(context: Context, uri: Uri, repo: WhoopRepository): ImportSummary {
         val text = try {
             context.contentResolver.openInputStream(uri)?.use { input ->
@@ -59,7 +63,7 @@ object CgmImporter {
         }
         val client = HealthConnectImporter.client(context)
         val store = CgmStore.get(context)
-        val from = store.latestTs()?.let { Instant.ofEpochSecond(it - 6 * 3600) }
+        val from = store.latestTs()?.let { Instant.ofEpochSecond(it - OVERLAP_SEC) }
             ?: Instant.now().minusSeconds(FIRST_SYNC_DAYS * 86_400)
         val readings = ArrayList<CgmParsers.Reading>()
         try {
