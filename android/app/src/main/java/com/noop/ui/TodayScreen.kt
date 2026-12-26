@@ -56,7 +56,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.MonitorWeight
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.TrackChanges
@@ -2395,34 +2394,6 @@ private fun RescanDisc(scanning: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** noopCPAP fork: the tappable twin of pulling Today down. Greyed out while a refresh runs. */
-@Composable
-private fun RefreshDisc(running: Boolean, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .size(HeaderClusterControl)
-            .liquidPress(interaction)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (running) 0.08f else 0.16f))
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = !running,
-                onClick = onClick,
-            )
-            .semantics { contentDescription = uiString(R.string.fork_refresh_action) },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            Icons.Filled.Refresh,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = if (running) 0.45f else 1f),
-            modifier = Modifier.size(16.dp),
-        )
-    }
-}
-
 /** Customize Today (#2110): section order and visibility, on the trailing edge of the wordmark row.
  *
  *  Icon-only at the shared header-control size. The glyph and the accessibility-label-instead-of-text
@@ -2584,7 +2555,7 @@ private fun ScoringGuideIntroCard(onOpen: () -> Unit, onDismiss: () -> Unit) {
 /** The uniform diameter of the round Today-header controls — profile avatar, quick-add (+) and the strap
  *  battery ring — so they sit level in the liquid cluster (the sync chip beside them is content-sized).
  *  Single source of truth so a size tweak keeps all three in lockstep. */
-private val HeaderClusterControl = 36.dp
+internal val HeaderClusterControl = 36.dp
 
 /** The width each side of the wordmark reserves: two header controls and the gap between them. */
 private val HeaderSideSlot = HeaderClusterControl * 2 + Metrics.space8

@@ -3,16 +3,21 @@ package com.noop.ui
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -26,7 +31,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.noop.R
@@ -146,6 +155,34 @@ internal fun refreshTimeLabel(epochMs: Long, today: LocalDate, zone: ZoneId, is2
     val at = Instant.ofEpochMilli(epochMs).atZone(zone)
     val time = at.format(DateTimeFormatter.ofPattern(if (is24h) "HH:mm" else "h:mm a"))
     return if (at.toLocalDate() == today) time else at.format(DateTimeFormatter.ofPattern("d MMM")) + ", " + time
+}
+
+/** noopCPAP fork: the tappable twin of pulling Today down. Greyed out while a refresh runs. */
+@Composable
+internal fun RefreshDisc(running: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .size(HeaderClusterControl)
+            .liquidPress(interaction)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = if (running) 0.08f else 0.16f))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = !running,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = uiString(R.string.fork_refresh_action) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Filled.Refresh,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = if (running) 0.45f else 1f),
+            modifier = Modifier.size(16.dp),
+        )
+    }
 }
 
 @Composable
