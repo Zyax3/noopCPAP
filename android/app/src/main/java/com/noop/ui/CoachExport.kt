@@ -118,16 +118,40 @@ object CoachExport {
     }
 
     /** New glucose / blood-pressure readings from Health Connect, for whichever access was granted. */
-    private suspend fun syncHealthConnect(context: Context) {
-        if (HealthConnectImporter.sdkStatus(context) != androidx.health.connect.client.HealthConnectClient.SDK_AVAILABLE) return
+    internal suspend fun syncHealthConnect(context: Context): HealthStatus {
+        if (HealthConnectImporter.sdkStatus(context) != androidx.health.connect.client.HealthConnectClient.SDK_AVAILABLE) {
+            return HealthStatus.UNAVAILABLE
+        }
         val granted = runCatching {
             HealthConnectImporter.client(context).permissionController.getGrantedPermissions()
-        }.getOrDefault(emptySet())
+        }.getOrNull() ?: return HealthStatus.FAILED
         val repo = WhoopRepository.from(context)
-        if (granted.containsAll(CgmImporter.HC_PERMISSIONS)) runCatching { CgmImporter.syncHealthConnect(context, repo) }
-        if (granted.containsAll(BloodPressureImporter.HC_PERMISSIONS)) {
-            runCatching { BloodPressureImporter.syncHealthConnect(context, repo) }
+        val results = buildList {
+            if (granted.containsAll(CgmImporter.HC_PERMISSIONS)) {
+                add(runCatching { CgmImporter.syncHealthConnect(context, repo) })
+            }
+            if (granted.containsAll(BloodPressureImporter.HC_PERMISSIONS)) {
+                add(runCatching { BloodPressureImporter.syncHealthConnect(context, repo) })
+            }
         }
+        return when {
+            results.isEmpty() -> HealthStatus.NO_ACCESS
+            // The importers report a failure as a summary without counts.
+            results.any { r -> r.getOrNull()?.counts.isNullOrEmpty() } -> HealthStatus.FAILED
+            else -> HealthStatus.DONE
+        }
+    }
+
+    /** Both directions of the sync folder now: take over a changed meal log, then write the export. */
+    internal suspend fun refreshFolder(context: Context): FolderRefresh {
+        if (SyncFolder.uri(context) == null) return FolderRefresh(chosen = false)
+        val readable = runCatching { MealLog.refresh(context, WhoopRepository.from(context)) }.getOrDefault(false)
+        return FolderRefresh(
+            chosen = true,
+            exported = runCatching { exportNow(context) }.getOrDefault(false),
+            mealLogMs = runCatching { SyncFolder.find(context, MealLog.FILE_NAME) }.getOrNull()?.lastModifiedMs,
+            mealLogReadable = readable,
+        )
     }
 
     // ── Sharing ──────────────────────────────────────────────────────────────────────────────

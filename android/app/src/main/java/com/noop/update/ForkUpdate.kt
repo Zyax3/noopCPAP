@@ -34,6 +34,13 @@ object ForkUpdate {
 
     data class Release(val build: Int, val title: String, val notes: String, val apkUrl: String?, val pageUrl: String)
 
+    /** What an explicit check found. Unlike [checkIfDue] it tells "nothing newer" from "could not ask". */
+    sealed interface Check {
+        data object UpToDate : Check
+        data object Failed : Check
+        data class Available(val release: Release) : Check
+    }
+
     /** This installation's build number (0 for a local build outside CI). */
     val currentBuild: Int get() = BuildConfig.CPAP_BUILD
 
@@ -91,6 +98,18 @@ object ForkUpdate {
         if (r.build <= currentBuild) return null
         if (!force && r.build == p.getInt(KEY_SKIPPED, -1)) return null
         return r
+    }
+
+    /** Ask now, whatever the throttle and the skipped build say. Restarts the automatic check's interval. */
+    suspend fun checkNow(context: Context, nowMs: Long = System.currentTimeMillis()): Check {
+        prefs(context).edit().putLong(KEY_LAST_CHECK, nowMs).apply()
+        return classify(latest(), currentBuild)
+    }
+
+    internal fun classify(latest: Release?, current: Int): Check = when {
+        latest == null -> Check.Failed
+        latest.build > current -> Check.Available(latest)
+        else -> Check.UpToDate
     }
 
     fun skip(context: Context, build: Int) = prefs(context).edit().putInt(KEY_SKIPPED, build).apply()

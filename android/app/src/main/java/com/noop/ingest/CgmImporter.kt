@@ -91,9 +91,11 @@ object CgmImporter {
             return ImportSummary.failure(SOURCE_LABEL, "Health Connect read failed: ${e.message}")
         }
         if (readings.isEmpty()) {
-            return ImportSummary.failure(
-                SOURCE_LABEL,
-                "No new glucose readings in Health Connect. Turn on Health Connect in Juggluco's settings.",
+            // A read that worked and found nothing: a zero count, unlike the empty counts of a failure.
+            return ImportSummary(
+                source = SOURCE_LABEL,
+                counts = mapOf("cgmReading" to 0),
+                message = "No new glucose readings in Health Connect. Turn on Health Connect in Juggluco's settings.",
             )
         }
         return persist(context, repo, readings, "health-connect", ZoneId.systemDefault())

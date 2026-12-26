@@ -111,9 +111,11 @@ object BloodPressureImporter {
             return ImportSummary.failure(SOURCE_LABEL, "Health Connect read failed: ${e.message}")
         }
         if (bp.isEmpty()) {
-            return ImportSummary.failure(
-                SOURCE_LABEL,
-                "No new blood-pressure readings in Health Connect. In OMRON connect, turn on Health Connect sharing.",
+            // A read that worked and found nothing: a zero count, unlike the empty counts of a failure.
+            return ImportSummary(
+                source = SOURCE_LABEL,
+                counts = mapOf("labMarker" to 0),
+                message = "No new blood-pressure readings in Health Connect. In OMRON connect, turn on Health Connect sharing.",
             )
         }
 
