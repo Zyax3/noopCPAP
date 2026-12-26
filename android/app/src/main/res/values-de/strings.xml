@@ -2906,9 +2906,9 @@
     <string name="cgm_range">Bereich</string>
     <string name="cgm_before_waking">Vor dem Aufwachen</string>
     <string name="cgm_in_range">In 70–140</string>
-    <string name="cgm_variability">Schwankung</string>
+    <string name="cgm_variability">Streuung</string>
     <string name="cgm_no_night">Keine Glukosewerte für diese Nacht.</string>
-    <string name="cgm_low_hint">Werte unter 70 mg/dl in der Nacht sind oft Kompressions-Tiefs, weil du auf dem Sensor liegst.</string>
+    <string name="cgm_low_hint">Werte unter 70 mg/dl in der Nacht können davon kommen, dass du auf dem Sensor liegst.</string>
     <string name="glucose_day_title">Glukose im Tagesverlauf</string>
     <string name="glucose_day_empty">Keine Glukosewerte für diesen Tag.</string>
     <string name="glucose_meals">Mahlzeiten</string>
