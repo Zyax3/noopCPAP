@@ -34,10 +34,13 @@ put("/tmp/noop_prefs.xml", "shared_prefs", "noop_prefs.xml")
 start = f"monkey -p {pkg} -c android.intent.category.LAUNCHER 1"
 sh(start); time.sleep(75); sh(f"am force-stop {pkg}")
 put("/tmp/noop_oximetry.db", "databases", "noop_oximetry.db"); put("/tmp/noop_cgm.db", "databases", "noop_cgm.db")
+put("/tmp/noop_prefs.xml", "shared_prefs", "noop_prefs.xml")   # again: the first start can drop it
 print("compile:", sh(f"cmd package compile -m speed-profile -f {pkg}", t=300).strip()); print(sh(f"dumpsys package {pkg} | grep -A3 -i 'dexopt state' ; dumpsys package {pkg} | grep -i 'status=' | head -2").strip())
 sh("logcat -c"); res = {}
 t = sh(f"am start -W -n $(cmd package resolve-activity --brief {pkg} | tail -1)"); res["cold_start_ms"] = [l for l in t.splitlines() if "TotalTime" in l]
 time.sleep(25)
+sh("uiautomator dump /sdcard/u.xml"); gate = "Before you use NOOP" in sh("cat /sdcard/u.xml")
+if gate: print("STUCK ON TERMS GATE"); sys.exit(1)
 w, h = map(int, sh("wm size").split()[-1].split("x"))
 def shot(n):
     with open(f"{out}/{label}-{n}.png", "wb") as f: f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
