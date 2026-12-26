@@ -18,14 +18,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** One value of a time series, for the fork's line charts. */
-internal data class SeriesPoint(val epochSec: Long, val value: Double)
+internal data class ChartPoint(val epochSec: Long, val value: Double)
 
 /** A shaded stretch of time behind the line (a workout, say). */
 internal data class SeriesBand(val fromSec: Long, val toSec: Long)
 
 /** What a fork line chart shows. Prepared off the main thread and handed to [ThresholdSparkline] as is. */
 internal data class SeriesChart(
-    val points: List<SeriesPoint>,
+    val points: List<ChartPoint>,
     val fromSec: Long,
     val toSec: Long,
     val yMin: Double,

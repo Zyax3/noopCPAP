@@ -52,6 +52,7 @@ jobs:
           --tests 'com.noop.ui.SleepLayoutPrefsTest'
           --tests 'com.noop.ui.SleepSectionReorderTest'
           --tests 'com.noop.ui.GermanLocalizationTest'
+          --tests 'com.noop.ui.AppLanguageTest'
       - name: Name the APK
         run: cp app/build/outputs/apk/full/release/*.apk "noopCPAP-build-$CPAP_BUILD.apk"
       - name: Upload APK

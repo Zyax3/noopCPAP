@@ -42,6 +42,10 @@ android {
         versionName = if (cpapBuild > 0) "$upstreamVersionName-cpap.$cpapBuild" else upstreamVersionName
         buildConfigField("int", "CPAP_BUILD", cpapBuild.toString())
 
+        // noopCPAP fork: ship English and German only. The other values-* folders stay in the source tree so
+        // upstream merges stay clean; neither they nor the libraries' translations reach the APK.
+        resourceConfigurations += listOf("en", "de")
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
