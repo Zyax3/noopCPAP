@@ -33,6 +33,13 @@ class WorkoutGlucoseTest {
     }
 
     @Test
+    fun startIsNeverAboveTheHighest() {
+        val g = workoutGlucose(start, end, listOf(Reading(start - 20, 108.0), Reading(start + 100, 106.0), Reading(end - 60, 93.0)))!!
+        assertEquals(108.0, g.atStart!!, 1e-9)
+        assertEquals(108.0, g.high, 1e-9)
+    }
+
+    @Test
     fun mealBeforeCountsMinutes() {
         assertEquals(90, MealBefore.of(listOf(Meal(start - 90 * 60, "Lunch")), start)!!.minutesBefore)
         assertNull(MealBefore.of(emptyList(), start))
