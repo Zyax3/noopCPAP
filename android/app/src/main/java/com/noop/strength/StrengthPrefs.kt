@@ -35,15 +35,15 @@ object StrengthPrefs {
 
 /** Import a workout file (or pasted text) into the Strength Trainer. Call off the main thread. */
 object WorkoutImport {
-    data class Outcome(val programIds: List<String>, val names: List<String>, val warnings: List<String>)
+    data class Outcome(val names: List<String>, val warnings: List<String>)
 
     fun import(context: Context, text: String): Outcome {
         val parsed = WorkoutFile.parse(text)
         val store = LiftStore.of(context)
-        val ids = parsed.workouts.map { w ->
+        for (w in parsed.workouts) {
             w.items.forEach { StrengthPrefs.saveInstructions(context, it.name, it.instructions) }
             store.insertProgram(w)
         }
-        return Outcome(ids, parsed.workouts.map { it.name }, parsed.warnings)
+        return Outcome(parsed.workouts.map { it.name }, parsed.warnings)
     }
 }
