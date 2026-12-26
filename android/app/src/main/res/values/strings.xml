@@ -2924,7 +2924,7 @@
     <string name="cgm_in_range">In 70–140</string>
     <string name="cgm_variability">Variability</string>
     <string name="cgm_no_night">No glucose readings for this night.</string>
-    <string name="cgm_low_hint">Values below 70 mg/dL at night are often compression lows from lying on the sensor.</string>
+    <string name="cgm_low_hint">Values below 70 mg/dl at night can come from lying on the sensor.</string>
     <string name="glucose_day_title">Glucose through the day</string>
     <string name="glucose_day_empty">No glucose readings for this day.</string>
     <string name="glucose_meals">Meals</string>
