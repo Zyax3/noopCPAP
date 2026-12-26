@@ -13,7 +13,6 @@ jobs:
       matrix:
         include:
           - { name: new, ref: '', task: assembleDemoRelease, prop: -PforkRelease, dir: release }
-          - { name: olddebug, ref: 33b5b7b, task: assembleDemoDebug, prop: '', dir: debug }
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
@@ -25,39 +24,6 @@ jobs:
       - run: cd android && ./gradlew ${{ matrix.task }} ${{ matrix.prop }} && cp app/build/outputs/apk/demo/${{ matrix.dir }}/*.apk ../${{ matrix.name }}.apk && ls -la ..
       - uses: actions/upload-artifact@v4
         with: { name: 'bench-${{ matrix.name }}', path: '${{ matrix.name }}.apk', retention-days: 3 }
-  bench:
-    needs: build
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with: { pattern: 'bench-*', merge-multiple: true, path: apk }
-      - run: mv apk "$RUNNER_TEMP/apk" && cp Tools/perf/bench.py "$RUNNER_TEMP/bench.py" && ls -la "$RUNNER_TEMP/apk"
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          cores: 4
-          ram-size: 4096M
-          disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: |
-            python3 "$RUNNER_TEMP/bench.py" new "$RUNNER_TEMP/apk/new.apk" com.noop.whoop.demo.debug "$RUNNER_TEMP/out"
-            if [ -f "$RUNNER_TEMP/apk/olddebug.apk" ]; then python3 "$RUNNER_TEMP/bench.py" olddebug "$RUNNER_TEMP/apk/olddebug.apk" com.noop.whoop.demo.debug "$RUNNER_TEMP/out"; fi
-      - name: Push results
-        if: always()
-        run: |
-          git config user.name bench && git config user.email bench@users.noreply.github.com
-          git checkout -q --orphan perf-results-$GITHUB_RUN_NUMBER && git rm -rfq --cached . && git clean -xfdq || true
-          mkdir -p out && cp -r "$RUNNER_TEMP/out/." out/ && git add -f out && git commit -qm "bench $GITHUB_RUN_NUMBER" && git push -q origin HEAD
   ui:
     needs: build
     if: always()

@@ -43,19 +43,13 @@ def hunt(*texts, tries=16):
         swipe()
     print("NOT FOUND", texts, [t for t, _ in nodes()][:60]); return None
 def tab(x): sh(f"input tap {int(w*x)} {int(h*.955)}"); time.sleep(5)
-tab(.9); shot("more")
-hit = hunt("Gesundheit")
+def fresh(): sh(f"am force-stop {pkg}"); sh(start); time.sleep(20)
+tab(.5); hit = hunt("Glukose in der Nacht", tries=30)
+if hit: swipe(); shot("sleep")
+fresh(); tab(.9); hit = hunt("Workouts", "Trainings")
 if hit:
-    tap(hit); hit = hunt("Tagesverlauf", tries=20); shot("health")
-    if hit:
-        tap(hit); shot("day"); swipe(); shot("day2"); swipe(); shot("day3")
-        for _ in range(4): sh(f"input swipe {w//2} {int(h*.35)} {w//2} {int(h*.8)} 300"); time.sleep(.5)
-        b = find("Vorheriger Tag"); 
-        if b: tap(b); shot("yesterday"); swipe(); swipe(); shot("yesterday2")
-        sh("input keyevent 4"); time.sleep(2)
-tab(.5); hit = hunt("Glukose in der Nacht", tries=22); swipe() if hit else None; shot("sleep")
-sh("input keyevent 4"); tab(.9); hit = hunt("Trainings", "Workouts")
-if hit:
-    tap(hit); shot("workouts"); hit = hunt("Radfahren", "Laufen", "Cycling", "Running", "Kraft", "Strength", tries=8)
-    if hit: tap(hit); shot("workout"); hunt("Schattiert", tries=6); shot("workout2")
+    tap(hit); shot("workouts"); hit = hunt("Cycling", "Running", "Radfahren", "Laufen", tries=12)
+    if hit: tap(hit); shot("workout"); hunt("Schattiert", tries=8); shot("workout2")
+fresh(); tab(.9); hit = hunt("Entdecken")
+if hit: tap(hit); shot("explore")
 c = sh("logcat -d -b crash | head -60"); print("CRASH LOG:", c[:3000]); print("alive", bool(sh(f"pidof {pkg}").strip()))
