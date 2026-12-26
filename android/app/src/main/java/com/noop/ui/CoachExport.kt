@@ -85,7 +85,7 @@ object CoachExport {
      */
     fun onForeground(context: Context) {
         val app = context.applicationContext
-        scope.launch { runCatching { MealLog.sync(app) } }
+        scope.launch { runCatching { MealLog.refresh(app, WhoopRepository.from(app)) } }
         val now = System.currentTimeMillis()
         if (now - lastForegroundMs < FOREGROUND_THROTTLE_MS) return
         lastForegroundMs = now

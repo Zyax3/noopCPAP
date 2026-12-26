@@ -35,6 +35,7 @@ import com.noop.R
 import com.noop.ai.AiCoach
 import com.noop.analytics.CgmStats
 import com.noop.analytics.MealResponse
+import com.noop.analytics.MealStats
 import com.noop.data.CgmStore
 import com.noop.data.Meal
 import com.noop.data.MealLog
@@ -62,13 +63,15 @@ internal data class GlucoseDay(
     val chart: SeriesChart,
     val meals: List<MealRow>,
     val workouts: List<WorkoutLine>,
+    /** Whether everything eaten that day is in the log. */
+    val mealsComplete: Boolean = false,
 )
 
 private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /** Read and score one day. Blocking database reads, so it switches to the IO dispatcher itself. */
 internal suspend fun loadGlucoseDay(vm: AppViewModel, context: Context, day: LocalDate): GlucoseDay = withContext(Dispatchers.IO) {
-    runCatching { MealLog.sync(context) }
+    runCatching { MealLog.refresh(context, vm.repo) }
     val zone = ZoneId.systemDefault()
     val from = day.atStartOfDay(zone).toEpochSecond()
     val to = day.plusDays(1).atStartOfDay(zone).toEpochSecond() - 1
@@ -80,6 +83,7 @@ internal suspend fun loadGlucoseDay(vm: AppViewModel, context: Context, day: Loc
     fun time(sec: Long) = Instant.ofEpochSecond(sec).atZone(zone).format(TIME)
     glucoseDay(day, from, to, readings, meals, ::time).copy(
         workouts = workouts.map { WorkoutLine(time(it.startTs), it.sport, ((it.endTs - it.startTs) / 60).toInt()) },
+        mealsComplete = day in MealLog.contents(context).completeDays,
     ).let { d -> d.copy(chart = d.chart.copy(bands = workouts.map { SeriesBand(it.startTs, it.endTs) })) }
 }
 
@@ -172,6 +176,16 @@ private fun GlucoseDayScreen(vm: AppViewModel, onClose: () -> Unit) {
         val d = data ?: return@LazyColumn
         item(key = "chart") { DayChartCard(d) }
         item(key = "meals") { SectionHeader(uiString(R.string.glucose_meals)) }
+        nutrients(MealStats.total(d.meals.map { it.meal }))?.let { sum ->
+            item(key = "sum") {
+                Column {
+                    Text(uiString(R.string.glucose_day_sum, sum), style = NoopType.caption, color = Palette.textPrimary)
+                    if (!d.mealsComplete) {
+                        Text(uiString(R.string.glucose_day_incomplete), style = NoopType.footnote, color = Palette.textTertiary)
+                    }
+                }
+            }
+        }
         if (d.meals.isEmpty()) {
             item(key = "no-meals") {
                 Text(uiString(R.string.glucose_no_meals, MealLog.FILE_NAME), style = NoopType.caption, color = Palette.textSecondary)
@@ -238,7 +252,7 @@ private fun MealCard(row: MealRow) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(meal.title, style = NoopType.headline, color = Palette.textPrimary)
                     meal.details?.let { Text(it, style = NoopType.caption, color = Palette.textSecondary) }
-                    nutrients(meal)?.let { Text(it, style = NoopType.caption, color = Palette.textSecondary) }
+                    nutrients(meal)?.let { Text(uiString(R.string.glucose_estimated, it), style = NoopType.caption, color = Palette.textSecondary) }
                 }
             }
             val r = row.response
@@ -272,9 +286,9 @@ private fun WorkoutsCard(workouts: List<WorkoutLine>) {
     }
 }
 
-/** Equal-width label-over-value columns. */
+/** Equal-width label-over-value columns, shared by the fork's glucose cards. */
 @Composable
-private fun FigureRow(vararg figures: Pair<String, String>) {
+internal fun FigureRow(vararg figures: Pair<String, String>) {
     Row(modifier = Modifier.fillMaxWidth()) {
         for ((label, value) in figures) {
             Column(modifier = Modifier.weight(1f)) {
@@ -285,12 +299,13 @@ private fun FigureRow(vararg figures: Pair<String, String>) {
     }
 }
 
-private fun nutrients(meal: Meal): String? {
+private fun nutrients(meal: Meal?): String? {
+    if (meal == null) return null
     val parts = listOfNotNull(
         meal.carbsG?.let { uiString(R.string.glucose_carbs, it.roundToInt()) },
         meal.proteinG?.let { uiString(R.string.glucose_protein, it.roundToInt()) },
         meal.fatG?.let { uiString(R.string.glucose_fat, it.roundToInt()) },
         meal.kcal?.let { uiString(R.string.glucose_kcal, it.roundToInt()) },
     )
-    return if (parts.isEmpty()) null else uiString(R.string.glucose_estimated, parts.joinToString(" · "))
+    return if (parts.isEmpty()) null else parts.joinToString(" · ")
 }

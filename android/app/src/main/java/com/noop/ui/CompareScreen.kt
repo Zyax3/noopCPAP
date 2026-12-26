@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.noop.data.DailyMetric
 import com.noop.data.MoodStore
+import com.noop.analytics.MealStats
 import com.noop.ingest.NutritionCsvImporter
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -600,7 +601,12 @@ private suspend fun loadFullSeries(
     // Wide window covering all of history (the macOS days = 4000 default).
     val to = todayDay(1)
     val from = todayDay(-4000)
-    return vm.repo.resolvedSeries(metric.key, metric.source, from, to, strapDeviceId = vm.activeStrapId).values
+    val values = vm.repo.resolvedSeries(metric.key, metric.source, from, to, strapDeviceId = vm.activeStrapId).values
+    if (metric.source != NutritionCsvImporter.SOURCE_ID) return values
+    // noopCPAP fork: the meal log fills the days the nutrition CSV doesn't cover.
+    val csvDays = values.mapTo(HashSet()) { it.first }
+    val logged = vm.repo.metricSeries(MealStats.SOURCE_ID, metric.key, from, to).filter { it.day !in csvDays }
+    return (values + logged.map { it.day to it.value }).sortedBy { it.first }
 }
 
 /** "yyyy-MM-dd" for today offset by [deltaDays], fixed UTC. */

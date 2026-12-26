@@ -1,10 +1,15 @@
 package com.noop.data
 
 import android.content.Context
+import com.noop.analytics.MealStats
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneId
 
 /** One logged meal, snack or drink. Nutrients are estimates and may be missing. */
 data class Meal(
@@ -24,41 +29,58 @@ data class Meal(
  * keeps in its private storage, so a corrected or deleted meal is corrected or deleted here too.
  *
  * Format: `{"schema":1,"meals":[{"time":"2026-01-31T12:30:00+01:00","title":"…","details":"…",
- * "carbs_g":60,"protein_g":20,"fat_g":15,"kcal":480,"note":"…"}]}`. Only `time` and `title` are required.
+ * "carbs_g":60,"protein_g":20,"fat_g":15,"kcal":480,"note":"…"}],"complete_days":["2026-01-31"]}`.
+ * Only `time` and `title` are required. `complete_days` lists the days on which everything eaten was logged;
+ * only those get daily sums in Explore and Compare (see [MealStats]).
  */
 object MealLog {
 
     const val FILE_NAME = "noop-meals.json"
-    private const val PREF_SEEN_MS = "meals_seen_ms"
+    /** Renamed whenever [refresh] starts storing something new, so a file it already saw is read once more. */
+    private const val PREF_SEEN_MS = "meals_seen_ms_v2"
 
-    @Volatile private var cached: List<Meal>? = null
+    /** What the file holds; [meals] oldest first. */
+    data class Contents(val meals: List<Meal> = emptyList(), val completeDays: Set<LocalDate> = emptySet())
 
-    /** Take over a changed file from the sync folder. Blocking; call off the main thread. True when it changed. */
-    @Synchronized
-    fun sync(context: Context): Boolean {
+    private val refreshing = Mutex()
+    @Volatile private var cached: Contents? = null
+
+    /** Take over a changed file from the sync folder and store its daily sums. Call off the main thread. */
+    suspend fun refresh(context: Context, repo: WhoopRepository) = refreshing.withLock {
         val prefs = context.applicationContext.getSharedPreferences("noop_meals", Context.MODE_PRIVATE)
-        val entry = SyncFolder.find(context, FILE_NAME) ?: return false
-        if (entry.lastModifiedMs == prefs.getLong(PREF_SEEN_MS, -1L)) return false
-        val text = SyncFolder.readText(context, entry) ?: return false
-        val meals = parse(text) ?: return false   // half-written or not ours: keep what we have, retry next time
+        val entry = SyncFolder.find(context, FILE_NAME) ?: return@withLock
+        if (entry.lastModifiedMs == prefs.getLong(PREF_SEEN_MS, -1L)) return@withLock
+        val text = SyncFolder.readText(context, entry) ?: return@withLock
+        val contents = parse(text) ?: return@withLock   // half-written or not ours: keep what we have, retry next time
         localFile(context).writeText(text)
-        cached = meals
+        cached = contents
+        for (key in MealStats.KEYS) repo.deleteMetricSeries(MealStats.SOURCE_ID, key)
+        val rows = MealStats.dailyRows(contents.meals, contents.completeDays, ZoneId.systemDefault())
+        if (rows.isNotEmpty()) {
+            repo.upsertDevice(MealStats.SOURCE_ID, name = "Meal log")
+            repo.upsertMetricSeries(rows)
+        }
         prefs.edit().putLong(PREF_SEEN_MS, entry.lastModifiedMs).apply()
-        return true
     }
 
-    /** Every logged meal, oldest first. Blocking on first use. */
-    fun all(context: Context): List<Meal> = cached ?: synchronized(this) {
-        cached ?: (runCatching { parse(localFile(context).readText()) }.getOrNull() ?: emptyList()).also { cached = it }
+    /** Everything logged. Blocking on first use. */
+    fun contents(context: Context): Contents = cached ?: synchronized(this) {
+        cached ?: (runCatching { parse(localFile(context).readText()) }.getOrNull() ?: Contents()).also { cached = it }
     }
 
     fun between(context: Context, fromSec: Long, toSec: Long): List<Meal> =
-        all(context).filter { it.epochSec in fromSec..toSec }
+        contents(context).meals.filter { it.epochSec in fromSec..toSec }
 
     /** Null when [text] is not a meal log. Single entries without a valid time or title are skipped. */
-    internal fun parse(text: String): List<Meal>? {
-        val array = runCatching { JSONObject(text).getJSONArray("meals") }.getOrNull() ?: return null
-        return array.objects().mapNotNull(::meal).sortedBy { it.epochSec }
+    internal fun parse(text: String): Contents? {
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return null
+        val meals = root.optJSONArray("meals") ?: return null
+        val days = root.optJSONArray("complete_days")
+        return Contents(
+            meals = meals.objects().mapNotNull(::meal).sortedBy { it.epochSec },
+            completeDays = (0 until (days?.length() ?: 0))
+                .mapNotNull { i -> runCatching { LocalDate.parse(days!!.getString(i)) }.getOrNull() }.toSet(),
+        )
     }
 
     private fun meal(o: JSONObject): Meal? {
