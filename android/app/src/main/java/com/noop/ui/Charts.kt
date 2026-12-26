@@ -3,8 +3,6 @@ package com.noop.ui
 import com.noop.analytics.StagePercentages
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
@@ -873,24 +871,20 @@ fun BarChart(
             .then(
                 if (selectionEnabled) {
                     Modifier.pointerInput(values, cleanSelectionLabels, axisWidth) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            fun select(x: Float) {
+                        var before = selectedIndex
+                        chartScrubGestures(
+                            onScrub = { x ->
+                                if (!holding) before = selectedIndex
+                                holding = true
                                 if (cleanValues.isNotEmpty() && size.width > axisWidth) selectedIndex = nearestBarIndexForX(
                                     cleanValues.size, size.width.toFloat() - axisWidth, x - axisWidth,
                                 )
-                            }
-                            select(down.position.x)
-                            holding = true
-                            try {
-                                do {
-                                    val event = awaitPointerEvent()
-                                    val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    select(pointer.position.x)
-                                    pointer.consume()
-                                } while (pointer.pressed)
-                            } finally { holding = false }
-                        }
+                            },
+                            onEnd = { scrolled ->
+                                holding = false
+                                if (scrolled) selectedIndex = before
+                            },
+                        )
                     }
                 } else {
                     Modifier
