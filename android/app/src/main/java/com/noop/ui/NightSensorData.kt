@@ -6,8 +6,11 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import com.noop.analytics.CgmStats
+import com.noop.analytics.MealStats
 import com.noop.analytics.OximetryStats
 import com.noop.data.CgmStore
+import com.noop.data.Meal
+import com.noop.data.MealLog
 import com.noop.data.OximetryStore
 import com.noop.ingest.CgmParsers.Reading
 import com.noop.ingest.OximetryParsers.Sample
@@ -22,7 +25,21 @@ import java.time.ZoneId
 internal data class NightSensor<T>(val available: Boolean = false, val night: T? = null)
 
 /** Glucose of one night, ready to draw. */
-internal data class GlucoseNight(val summary: CgmStats.Summary, val beforeWake: Double?, val chart: SeriesChart)
+internal data class GlucoseNight(
+    val summary: CgmStats.Summary,
+    val beforeWake: Double?,
+    val chart: SeriesChart,
+    /** The last logged meal before falling asleep. */
+    val lastMeal: MealBefore? = null,
+)
+
+/** A meal and how long it was before something else (falling asleep, a workout). */
+internal data class MealBefore(val meal: Meal, val minutesBefore: Int) {
+    companion object {
+        fun of(meals: List<Meal>, sec: Long): MealBefore? =
+            MealStats.lastBefore(meals, sec)?.let { MealBefore(it, ((sec - it.epochSec) / 60).toInt()) }
+    }
+}
 
 /** Overnight oximetry of one night, ready to draw. */
 internal data class OxygenNight(val summary: OximetryStats.Summary, val chart: SeriesChart)
@@ -49,7 +66,14 @@ private fun loadGlucoseNight(context: Context, onsetSec: Long?, wakeSec: Long?):
     val store = CgmStore.get(context)
     if (store.isEmpty()) return NightSensor()
     if (onsetSec == null || wakeSec == null) return NightSensor(available = true)
-    return NightSensor(available = true, night = glucoseNight(store.range(onsetSec, wakeSec), wakeSec))
+    val meals = MealLog.contents(context).meals
+    val night = glucoseNight(store.range(onsetSec, wakeSec), wakeSec)?.let { n ->
+        n.copy(
+            lastMeal = MealBefore.of(meals, onsetSec),
+            chart = n.chart.copy(marks = meals.map { it.epochSec }.filter { it in n.chart.fromSec..n.chart.toSec }),
+        )
+    }
+    return NightSensor(available = true, night = night)
 }
 
 private fun loadOxygenNight(context: Context, day: String?): NightSensor<OxygenNight> {

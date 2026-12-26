@@ -1628,6 +1628,8 @@ internal fun WorkoutDetailSheet(vm: AppViewModel, row: WorkoutRow, onDismiss: ()
                 }
             }
 
+            WorkoutGlucoseSection(row.startTs, row.endTs)
+
             // HR-zone split — imported percentages when present, else derived from strap HR (#410).
             zoneMinutes?.let { z ->
                 val total = z.sum()
