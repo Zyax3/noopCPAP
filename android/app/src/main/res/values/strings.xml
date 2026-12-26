@@ -2929,7 +2929,7 @@
     <string name="glucose_day_empty">No glucose readings for this day.</string>
     <string name="glucose_meals">Meals</string>
     <string name="glucose_no_meals">No meals logged for this day. They come from %1$s in your sync folder.</string>
-    <string name="glucose_legend">Yellow lines: meals. Shaded: workouts. Dashed: 70 and 140 mg/dl.</string>
+    <string name="glucose_legend">Orange lines: meals. Shaded: workouts. Dashed: 70 and 140 mg/dl.</string>
     <string name="glucose_no_response">Not enough glucose readings after this meal yet.</string>
     <string name="glucose_before">Before</string>
     <string name="glucose_peak">Peak</string>

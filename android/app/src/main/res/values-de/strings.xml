@@ -2913,7 +2913,7 @@
     <string name="glucose_day_empty">Keine Glukosewerte für diesen Tag.</string>
     <string name="glucose_meals">Mahlzeiten</string>
     <string name="glucose_no_meals">Keine Mahlzeiten für diesen Tag eingetragen. Sie kommen aus %1$s in deinem Sync-Ordner.</string>
-    <string name="glucose_legend">Gelbe Linien: Mahlzeiten. Schattiert: Training. Gestrichelt: 70 und 140 mg/dl.</string>
+    <string name="glucose_legend">Orange Linien: Mahlzeiten. Schattiert: Training. Gestrichelt: 70 und 140 mg/dl.</string>
     <string name="glucose_no_response">Nach dieser Mahlzeit gibt es noch zu wenige Glukosewerte.</string>
     <string name="glucose_before">Vorher</string>
     <string name="glucose_peak">Spitze</string>
