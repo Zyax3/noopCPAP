@@ -102,7 +102,7 @@ internal fun glucoseDay(
         summary = summary,
         latest = today.lastOrNull(),
         chart = SeriesChart(
-            points = today.map { SeriesPoint(it.epochSec, it.mgdl) },
+            points = today.map { ChartPoint(it.epochSec, it.mgdl) },
             fromSec = fromSec,
             toSec = toSec,
             yMin = minOf(50.0, (summary?.min ?: 50.0) - 5),

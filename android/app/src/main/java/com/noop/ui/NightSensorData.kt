@@ -66,7 +66,7 @@ internal fun glucoseNight(readings: List<Reading>, wakeSec: Long): GlucoseNight?
         summary = summary,
         beforeWake = CgmStats.meanBefore(readings, wakeSec),
         chart = SeriesChart(
-            points = readings.map { SeriesPoint(it.epochSec, it.mgdl) },
+            points = readings.map { ChartPoint(it.epochSec, it.mgdl) },
             fromSec = readings.first().epochSec,
             toSec = readings.last().epochSec,
             yMin = minOf(60.0, summary.min - 5),
@@ -84,7 +84,7 @@ internal fun oxygenNight(samples: List<Sample>): OxygenNight? {
     return OxygenNight(
         summary = summary,
         chart = SeriesChart(
-            points = minutes.map { (t, v) -> SeriesPoint(t, v.toDouble()) },
+            points = minutes.map { (t, v) -> ChartPoint(t, v.toDouble()) },
             fromSec = minutes.first().first,
             toSec = minutes.last().first,
             yMin = minOf(85, summary.spo2Min - 1).toDouble(),

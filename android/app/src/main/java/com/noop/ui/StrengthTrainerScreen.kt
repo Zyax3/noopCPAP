@@ -87,7 +87,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
+/*
  * Strength Trainer (noopCPAP fork, Android-only): workouts Claude designs (imported as a file or pasted
  * text), an interactive session that logs every set with weight and reps, a rest timer, live heart rate
  * and effort from the strap (the session runs as a NOOP "Strength" workout when the strap is connected),
